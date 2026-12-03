@@ -220,10 +220,10 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const reorder = (label: string, order: (list: Student[]) => Student[]) =>
+  const reorder = (label: string, order: (list: Student[]) => Student[], fromBack = false) =>
     setAsk({
       text: `Alle leerlingen ${label} herverdelen? De huidige plaatsen gaan verloren (je kan dit ongedaan maken).`,
-      run: () => save({ ...fillPlan(plan, order(seatableStudents(cls)), 1), updatedAt: plan.updatedAt }, 'Leerlingen herverdeeld'),
+      run: () => save({ ...fillPlan(plan, order(seatableStudents(cls)), 1, fromBack), updatedAt: plan.updatedAt }, 'Leerlingen herverdeeld'),
     });
 
   const changeLayout = (mode: SeatingMode, desks: number) => save(reflowPlan(plan, cls, mode, desks));
@@ -261,7 +261,11 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
           </button>
         </div>
         <div className="actions">
-          <button className="btn small" onClick={() => reorder('op nummer', (l) => l)}>Op nummer</button>
+          <span className="seg-label small">Op nummer</span>
+          <div className="seg" role="group" aria-label="Op nummer zetten">
+            <button onClick={() => reorder('op nummer, beginnend vooraan bij het bord,', (l) => l)} title="Nummer 1 zit vooraan links">vanaf vooraan</button>
+            <button onClick={() => reorder('op nummer, beginnend in de achterste rij,', (l) => l, true)} title="Nummer 1 zit in de achterste rij links; lege plaatsen komen vooraan">vanaf achteraan</button>
+          </div>
           <button className="btn small" onClick={() => reorder('alfabetisch op voornaam', (l) => [...l].sort((a, b) => splitName(a.name).first.localeCompare(splitName(b.name).first, 'nl')))}>Op voornaam</button>
           <button className="btn small" onClick={() => reorder('willekeurig', (l) => shuffled(l))}>Willekeurig</button>
           <button className="btn small" onClick={() => reorder('zonder lege plaatsen tussenin', () => orderInPlan(plan, seatableStudents(cls)))}>Lege plaatsen opvullen</button>

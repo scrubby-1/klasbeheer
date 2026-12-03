@@ -1,6 +1,6 @@
 // Test van het klasplan: node --experimental-strip-types tests/seating.test.ts
 import assert from 'node:assert/strict';
-import { createPlan, moveStudent, normalizePlan, reflowPlan, splitName } from '../src/lib/seating.ts';
+import { createPlan, fillPlan, moveStudent, normalizePlan, reflowPlan, seatableStudents, splitName } from '../src/lib/seating.ts';
 import type { SchoolClass } from '../src/lib/types.ts';
 
 const mk = (n: number): SchoolClass => ({
@@ -57,3 +57,17 @@ assert.deepEqual(splitName('Van den Broeck Juliette'), { first: 'Juliette', last
 assert.deepEqual(splitName('Neel, Faith'), { first: 'Faith', last: 'Neel' });
 
 console.log('Klasplan: alle controles geslaagd.');
+
+// 7. op nummer vanaf achteraan: nummer 1 in de achterste rij, lege plaatsen vooraan
+{
+  const c = mk(7);
+  const back = fillPlan({ mode: 'duo', desksPerRow: 3 }, seatableStudents(c), 1, true);
+  assert.equal(back.rows, 2);
+  assert.equal(back.seats['1-0-0'], 's1', 'nummer 1 achteraan links');
+  assert.equal(back.seats['1-2-1'], 's6');
+  assert.equal(back.seats['0-0-0'], 's7', 'rest vooraan');
+  assert.equal(back.seats['0-0-1'], undefined);
+  const front = fillPlan({ mode: 'apart', desksPerRow: 4 }, seatableStudents(c), 1, false);
+  assert.equal(front.seats['0-0-0'], 's1');
+  console.log('Op nummer vooraan/achteraan: geslaagd.');
+}

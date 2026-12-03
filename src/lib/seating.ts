@@ -47,9 +47,17 @@ export function orderInPlan(plan: SeatingPlan, students: Student[]): Student[] {
 }
 
 /** Zet leerlingen in deze volgorde op de plaatsen, rij per rij. */
-export function fillPlan(base: Pick<SeatingPlan, 'mode' | 'desksPerRow'>, ordered: Student[], minRows = 1): SeatingPlan {
+/**
+ * Zet leerlingen in deze volgorde op de plaatsen, rij per rij (links naar rechts, zoals op het scherm).
+ * fromBack = true: de eerste leerling zit in de achterste rij; lege plaatsen komen dan vooraan.
+ */
+export function fillPlan(base: Pick<SeatingPlan, 'mode' | 'desksPerRow'>, ordered: Student[], minRows = 1, fromBack = false): SeatingPlan {
   const rows = Math.max(minRows, rowsNeeded(base, ordered.length));
-  const order = seatOrder(base, rows);
+  const perRow = base.desksPerRow * seatsPerDesk(base.mode);
+  const all = seatOrder(base, rows);
+  const order = fromBack
+    ? Array.from({ length: rows }, (_, i) => rows - 1 - i).flatMap((r) => all.slice(r * perRow, (r + 1) * perRow))
+    : all;
   const seats: Record<string, string> = {};
   ordered.forEach((st, i) => (seats[order[i]] = st.id));
   return { mode: base.mode, desksPerRow: clampDesks(base.desksPerRow), rows, seats };
