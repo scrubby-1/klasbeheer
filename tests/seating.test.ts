@@ -1,6 +1,6 @@
 // Test van het klasplan: node --experimental-strip-types tests/seating.test.ts
 import assert from 'node:assert/strict';
-import { createPlan, fillPlan, moveStudent, normalizePlan, reflowPlan, seatableStudents, splitName } from '../src/lib/seating.ts';
+import { createPlan, fillPlan, moveStudent, normalizePlan, presentStudents, reflowPlan, reorderPlan, reseatStudent, seatableStudents, splitName, unseatStudent } from '../src/lib/seating.ts';
 import type { SchoolClass } from '../src/lib/types.ts';
 
 const mk = (n: number): SchoolClass => ({
@@ -70,4 +70,32 @@ console.log('Klasplan: alle controles geslaagd.');
   const front = fillPlan({ mode: 'apart', desksPerRow: 4 }, seatableStudents(c), 1, false);
   assert.equal(front.seats['0-0-0'], 's1');
   console.log('Op nummer vooraan/achteraan: geslaagd.');
+}
+
+// 8. zonder plaats (afwezig): plaats onthouden, niet automatisch terug geplaatst, terugzetten
+{
+  const c = mk(6);
+  let p = createPlan(c, 'apart', 3); // 2 rijen
+  p = unseatStudent(p, 's2', '2026-12-03');
+  assert.equal(p.seats['0-1-0'], undefined, 'plaats vrij');
+  assert.equal(p.unseated!['s2'].seat, '0-1-0', 'vaste plaats onthouden');
+  let n = normalizePlan(p, c);
+  assert.ok(!Object.values(n.plan.seats).includes('s2'), 'niet automatisch terug geplaatst');
+  // nieuwe leerling neemt de vrije plaats niet als die... wel: eerste vrije plaats
+  // herverdelen op nummer: s2 blijft zonder plaats
+  const r = reorderPlan(n.plan, presentStudents(c, n.plan));
+  assert.equal(r.seats['0-1-0'], 's3');
+  assert.ok(r.unseated!['s2'] && !r.unseated!['s2'].seat, 'blijft zonder plaats, oude plaats vergeten');
+  // terugzetten op eigen plaats als die vrij is
+  const back = reseatStudent(n.plan, 's2');
+  assert.equal(back.seats['0-1-0'], 's2');
+  assert.equal(back.unseated, undefined);
+  // vanuit "zonder plaats" naar een bezette plaats: bewoner krijgt eerste vrije plaats
+  const moved = normalizePlan(moveStudent(n.plan, 's2', '0-0-0'), c).plan;
+  assert.equal(moved.seats['0-0-0'], 's2');
+  assert.equal(moved.seats['0-1-0'], 's1');
+  // gearchiveerde leerling verdwijnt uit de lijst
+  c.students[1].archived = true;
+  assert.equal(normalizePlan(n.plan, c).plan.unseated, undefined);
+  console.log('Zonder plaats: geslaagd.');
 }

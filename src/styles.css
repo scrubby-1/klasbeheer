@@ -389,3 +389,14 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-r
 
 .seg-label { color: var(--ink-2); font-weight: 700; margin-right: -4px; }
 .seat-tools .seg button { padding: 4px 10px; font-size: 13px; }
+
+/* ---------- zonder plaats ---------- */
+.seat-tray { background: var(--surface); border: 2px dashed var(--line-2); border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.seat-tray.over, .seat-tray.target:hover { border-color: var(--board); background: var(--board-soft); }
+.seat-tray.target { cursor: pointer; }
+.seat-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.seat-tray-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.seat.tray-chip { flex: 0 0 auto; min-width: 104px; min-height: 48px; background: var(--desk); border-bottom: 3px solid var(--desk-edge); opacity: 0.85; }
+.room.absent-mode .seat:not(.empty) { cursor: pointer; }
+.room.absent-mode .seat:not(.empty):hover { box-shadow: 0 0 0 3px var(--pen); }
+@media print { .seat-tray.empty-tray { display: none; } .seat-tray { border-style: solid; } }

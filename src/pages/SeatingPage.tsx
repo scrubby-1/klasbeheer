@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Confirm, Icon, toast, useData } from '../components/ui.tsx';
-import { fmtPct, pctTone, studentResult } from '../lib/calc.ts';
+import { Confirm, Icon, toast, today, useData } from '../components/ui.tsx';
+import { fmtDate, fmtPct, pctTone, studentResult } from '../lib/calc.ts';
 import {
-  MAX_DESKS, createPlan, lastUsedRow, moveStudent, normalizePlan, orderInPlan, reflowPlan, seatKey, seatableStudents, seatsPerDesk,
+  MAX_DESKS, createPlan, presentStudents, reorderPlan, reseatAll, reseatStudent, unseatStudent, lastUsedRow, moveStudent, normalizePlan, orderInPlan, reflowPlan, seatKey, seatableStudents, seatsPerDesk,
   shuffled, splitName, fillPlan,
 } from '../lib/seating.ts';
 import { setSeating, undo } from '../lib/store.ts';
@@ -137,7 +137,15 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
   const [overlay, setOverlay] = useState<Overlay>('');
   const [ask, setAsk] = useState<null | { text: string; run: () => void }>(null);
   const [flip, setFlip] = useState(false);
+  const [absentMode, setAbsentMode] = useState(false);
   const per = seatsPerDesk(plan.mode);
+  const unseated = plan.unseated ?? {};
+  const unseatedList = Object.keys(unseated)
+    .map((id) => students.get(id))
+    .filter((s): s is Student => !!s && !s.archived)
+    .sort((a, b) => (a.nr ?? 1e9) - (b.nr ?? 1e9) || a.name.localeCompare(b.name, 'nl'));
+  const oldest = unseatedList.reduce<string | null>((m, s) => (!m || unseated[s.id].since < m ? unseated[s.id].since : m), null);
+  const stale = !!oldest && oldest < today();
   const rows = plan.rows;
   const count = Object.keys(plan.seats).length;
   const capacity = rows * plan.desksPerRow * per;
@@ -149,13 +157,20 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
     if (msg) toast(msg, { label: 'Ongedaan maken', run: undo });
   };
 
-  const move = (studentId: string, target: string) => save(moveStudent(plan, studentId, target));
+  const TRAY = '__zonder-plaats';
+  const move = (studentId: string, target: string) => {
+    if (target === TRAY) {
+      if (!unseated[studentId]) save(unseatStudent(plan, studentId, today()));
+      else setSelected(null);
+    } else save(moveStudent(plan, studentId, target));
+  };
+  const reseat = (id: string) => save(reseatStudent(plan, id));
 
   /* --- slepen met muis, pen of vinger --- */
   const drag = useRef<null | { id: string; el: HTMLElement; x: number; y: number; moved: boolean; ghost?: HTMLElement; over?: HTMLElement | null }>(null);
 
   useEffect(() => {
-    const targetAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.seat') ?? null;
+    const targetAt = (x: number, y: number) => (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.seat, .seat-tray') ?? null;
     const onMove = (e: PointerEvent) => {
       const d = drag.current;
       if (!d) return;
@@ -208,6 +223,12 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
   // tikken: leerling kiezen, dan de doelplaats
   const onSeatClick = (key: string, occupant?: string) => {
     if (drag.current?.moved || Date.now() - lastDrag.current < 120) return;
+    if (absentMode) {
+      // afwezigen aanduiden: tik op een leerling om die zonder plaats te zetten (of terug te zetten)
+      if (occupant && key === TRAY) reseat(occupant);
+      else if (occupant) save(unseatStudent(plan, occupant, today()));
+      return;
+    }
     if (selected) {
       if (selected === occupant) setSelected(null);
       else move(selected, key);
@@ -222,8 +243,8 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
 
   const reorder = (label: string, order: (list: Student[]) => Student[], fromBack = false) =>
     setAsk({
-      text: `Alle leerlingen ${label} herverdelen? De huidige plaatsen gaan verloren (je kan dit ongedaan maken).`,
-      run: () => save({ ...fillPlan(plan, order(seatableStudents(cls)), 1, fromBack), updatedAt: plan.updatedAt }, 'Leerlingen herverdeeld'),
+      text: `Alle leerlingen ${label} herverdelen?${Object.keys(unseated).length ? ' Wie in "Zonder plaats" staat, blijft daar.' : ''} De huidige plaatsen gaan verloren (je kan dit ongedaan maken).`,
+      run: () => save({ ...reorderPlan(plan, order(presentStudents(cls, plan)), fromBack), updatedAt: plan.updatedAt }, 'Leerlingen herverdeeld'),
     });
 
   const changeLayout = (mode: SeatingMode, desks: number) => save(reflowPlan(plan, cls, mode, desks));
@@ -268,7 +289,7 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
           </div>
           <button className="btn small" onClick={() => reorder('alfabetisch op voornaam', (l) => [...l].sort((a, b) => splitName(a.name).first.localeCompare(splitName(b.name).first, 'nl')))}>Op voornaam</button>
           <button className="btn small" onClick={() => reorder('willekeurig', (l) => shuffled(l))}>Willekeurig</button>
-          <button className="btn small" onClick={() => reorder('zonder lege plaatsen tussenin', () => orderInPlan(plan, seatableStudents(cls)))}>Lege plaatsen opvullen</button>
+          <button className="btn small" onClick={() => reorder('zonder lege plaatsen tussenin', () => orderInPlan(plan, presentStudents(cls, plan)))}>Lege plaatsen opvullen</button>
         </div>
       </div>
 
@@ -283,13 +304,25 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
         <label className="check small">
           <input type="checkbox" checked={flip} onChange={(e) => setFlip(e.target.checked)} /> Bekijken vanaf achteraan
         </label>
+        <button className={`btn small${absentMode ? ' primary' : ''}`} aria-pressed={absentMode} onClick={() => { setAbsentMode(!absentMode); setSelected(null); }}>
+          {absentMode ? 'Klaar met aanduiden' : 'Afwezigen aanduiden'}
+        </button>
         <span className="small muted" style={{ marginLeft: 'auto' }}>
-          {count} leerlingen · {capacity} plaatsen · {capacity - count} vrij
+          {count} met een plaats{unseatedList.length ? ` · ${unseatedList.length} zonder plaats` : ''} · {capacity - count} vrij
         </span>
         <button className="btn small" onClick={() => window.print()}>Afdrukken</button>
       </div>
 
-      <section className={`room${flip ? ' flipped' : ''}`} aria-label={`Klaslokaal ${cls.name}`}>
+      {absentMode && (
+        <div className="note no-print">Tik op de leerlingen die er niet zijn: ze gaan naar &lsquo;Zonder plaats&rsquo;. Tik daar op een naam om de leerling terug op zijn plaats te zetten.</div>
+      )}
+      {stale && !absentMode && (
+        <div className="note warn no-print" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Sinds {fmtDate(oldest!)} {unseatedList.length === 1 ? 'zit 1 leerling' : `zitten ${unseatedList.length} leerlingen`} zonder plaats.</span>
+          <button className="btn small" onClick={() => save(reseatAll(plan), 'Iedereen heeft terug een plaats')}>Iedereen terug op zijn plaats</button>
+        </div>
+      )}
+      <section className={`room${flip ? ' flipped' : ''}${absentMode ? ' absent-mode' : ''}`} aria-label={`Klaslokaal ${cls.name}`}>
         <div className="print-title">Klasplan {cls.name}</div>
         {!flip && <div className="board">Bord</div>}
         {!flip && <div className="teacher-desk">Lessenaar</div>}
@@ -336,9 +369,56 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
         {flip && <div className="board">Bord</div>}
       </section>
 
+      <section
+        className={`seat-tray${unseatedList.length ? '' : ' empty-tray'}${selected && !unseated[selected] ? ' target' : ''}`}
+        data-seat={TRAY}
+        aria-label="Zonder plaats"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && selected) onSeatClick(TRAY);
+        }}
+      >
+        <div className="seat-tray-head">
+          <h3>Zonder plaats{unseatedList.length ? ` (${unseatedList.length})` : ''}</h3>
+          {unseatedList.length > 0 && (
+            <button className="btn small no-print" onClick={() => save(reseatAll(plan), 'Iedereen heeft terug een plaats')}>Iedereen terug op zijn plaats</button>
+          )}
+        </div>
+        {unseatedList.length === 0 ? (
+          <p className="small muted no-print">Sleep een leerling hierheen, of gebruik &lsquo;Afwezigen aanduiden&rsquo;, om die vandaag geen plaats te geven. De vaste plaats wordt onthouden.</p>
+        ) : (
+          <div className="seat-tray-list">
+            {unseatedList.map((st) => {
+              const nm = splitName(st.name);
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  data-seat={TRAY}
+                  className={`seat tray-chip${selected === st.id ? ' sel' : ''}`}
+                  aria-label={`${st.name}, zonder plaats sinds ${fmtDate(unseated[st.id].since)}${absentMode ? ', tik om terug te zetten' : ''}`}
+                  onPointerDown={(e) => {
+                    if (e.button > 0 || absentMode) return;
+                    drag.current = { id: st.id, el: e.currentTarget, x: e.clientX, y: e.clientY, moved: false };
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (absentMode) onSeatClick(TRAY, st.id);
+                    else if (selected && selected !== st.id && !unseated[selected]) onSeatClick(TRAY);
+                    else setSelected(selected === st.id ? null : st.id);
+                  }}
+                >
+                  <span className="first">{nm.first}</span>
+                  <span className="last">{nm.last}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <p className="small muted no-print" style={{ maxWidth: '75ch' }}>
         Sleep een leerling naar een andere plaats; zit daar al iemand, dan wisselen ze. Op een tablet of met het toetsenbord: kies eerst een leerling
-        en daarna de nieuwe plaats. Nieuwe leerlingen krijgen automatisch de eerste vrije plaats; gearchiveerde leerlingen maken hun plaats vrij.
+        en daarna de nieuwe plaats. Wie er niet is, zet je in &lsquo;Zonder plaats&rsquo;: die telt niet mee bij herverdelen en kan later terug naar zijn vaste plaats. Nieuwe leerlingen krijgen automatisch de eerste vrije plaats; gearchiveerde leerlingen maken hun plaats vrij.
       </p>
 
       {ask && (

@@ -30,6 +30,11 @@ export interface SeatingPlan {
   rows: number;
   /** plaats "rij-bank-zitplaats" (bv. "0-2-1") -> leerling-id */
   seats: Record<string, string>;
+  /**
+   * Leerlingen die (tijdelijk) geen plaats krijgen, bv. omdat ze afwezig zijn.
+   * seat = hun vaste plaats, zodat ze daar later terug kunnen; since = datum (jjjj-mm-dd).
+   */
+  unseated?: Record<string, { seat?: string; since: string }>;
   updatedAt?: string;
 }
 
