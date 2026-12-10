@@ -70,3 +70,34 @@ for (const gb of data.gradebooks) {
   }
 }
 console.log('\nAlle controles geslaagd.');
+
+// Dagelijks werk en proefwerken: apart berekend, en export -> import behoudt het onderdeel
+{
+  const { evalsOf, partResult } = await import('../src/lib/calc.ts');
+  const d = emptyData();
+  const c = { id: 'c1', name: 'b4T', students: [{ id: 's1', name: 'Test An', nr: 1 }, { id: 's2', name: 'Test Bo', nr: 2 }], createdAt: '' };
+  d.classes.push(c);
+  d.gradebooks.push({
+    id: 'g1', classId: 'c1', subject: 'Excel', createdAt: '',
+    evaluations: [
+      { id: 'e1', name: 'Toets 1', max: 20, createdAt: '' },
+      { id: 'e2', name: 'Proefwerk kerst', max: 50, part: 'pw', createdAt: '' },
+      { id: 'e3', name: 'Taak', max: 10, createdAt: '' },
+    ],
+    scores: { e1: { s1: 10, s2: 'A' }, e2: { s1: 45, s2: 20 }, e3: { s1: 5, s2: 8 } },
+  });
+  const g = d.gradebooks[0];
+  assert.equal(partResult(g, 's1', 'dw').pct, 15 / 30, 'dagelijks werk zonder proefwerk');
+  assert.equal(partResult(g, 's1', 'pw').pct, 45 / 50);
+  assert.equal(studentResult(g, 's2').pct, 8 / 10, 'standaard = dagelijks werk');
+  const back = emptyData();
+  const sheets = await parseWorkbook(await exportWorkbook(d));
+  assert.deepEqual(sheets[0].evaluations.map((e) => e.part), ['dw', 'dw', 'pw'], 'onderdeel herkend na export');
+  applyImport(back, sheets, 'merge');
+  const g2 = back.gradebooks[0];
+  const s1 = back.classes[0].students.find((s) => s.name === 'Test An')!;
+  assert.equal(evalsOf(g2, 'pw').length, 1);
+  assert.equal(partResult(g2, s1.id, 'dw').pct, 15 / 30);
+  assert.equal(partResult(g2, s1.id, 'pw').pct, 45 / 50);
+  console.log('Dagelijks werk / proefwerken: geslaagd.');
+}

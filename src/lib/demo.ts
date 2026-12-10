@@ -49,6 +49,7 @@ const SPECS: ClassSpec[] = [
           ['Toets prijszetting', 25, '2026-10-22', 'Toets'],
           ['Permanente evaluatie okt', 5, '2026-10-31', 'Permanente evaluatie'],
           ['Toets distributie', 20, '2026-11-12', 'Toets'],
+          ['Proefwerk hoofdstuk 1 tot 4', 50, '2026-12-08', 'Proefwerk'],
         ],
       },
       {
@@ -58,6 +59,7 @@ const SPECS: ClassSpec[] = [
           ['Toets formules', 20, '2026-10-02', 'Toets'],
           ['Opdracht grafieken', 15, '2026-10-16', 'Opdracht'],
           ['Toets ALS-functie', 20, '2026-11-06', 'Toets'],
+          ['Proefwerk Excel', 40, '2026-12-09', 'Proefwerk'],
         ],
       },
     ],
@@ -74,6 +76,7 @@ const SPECS: ClassSpec[] = [
           ['Opdracht stijlen', 10, '2026-09-23', 'Opdracht'],
           ['Landenwerkstuk deel 1', 20, '2026-10-14', 'Taak'],
           ['Toets inhoudsopgave', 15, '2026-10-28', 'Toets'],
+          ['Proefwerk Word', 30, '2026-12-10', 'Proefwerk'],
         ],
       },
       {
@@ -104,7 +107,7 @@ const SPECS: ClassSpec[] = [
   },
 ];
 
-const TODAY = '2026-11-09';
+const TODAY = '2026-12-11';
 
 export function makeDemoData(): AppData {
   const r = rng(20261109);
@@ -138,11 +141,11 @@ export function makeDemoData(): AppData {
       const evaluations: Evaluation[] = [];
       const scores: Record<string, Record<string, Score>> = {};
       for (const [ename, max, date, type] of sub.evals) {
-        const ev: Evaluation = { id: id('e'), name: ename, max, date, type, createdAt: `${date}T10:00:00.000Z` };
+        const ev: Evaluation = { id: id('e'), name: ename, max, date, type, part: type === 'Proefwerk' ? 'pw' : 'dw', createdAt: `${date}T10:00:00.000Z` };
         evaluations.push(ev);
         const bucket: Record<string, Score> = {};
         const future = date > TODAY;
-        const partly = !future && date >= '2026-11-01'; // recente toets: nog niet alles verbeterd
+        const partly = !future && date >= '2026-12-09'; // recent: nog niet alles verbeterd // recente toets: nog niet alles verbeterd
         for (const st of students) {
           if (future) continue;
           if (partly && r() < 0.45) continue;

@@ -4,9 +4,10 @@ import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import {
   activeStudents, evalStats, fmtDate, fmtNum, fmtPct, fmtScore, getScore, isNum, parseScoreInput, sortStudents, studentResult,
 } from '../lib/calc.ts';
-import { deleteGradebook, moveEvaluation, setScore, setScores, updateGradebook, undo } from '../lib/store.ts';
+import { deleteGradebook, getData, moveEvaluation, setScore, setScores, updateGradebook, undo } from '../lib/store.ts';
 import { exportWorkbook } from '../lib/exporter.ts';
-import type { Evaluation, Gradebook, Score, Student } from '../lib/types.ts';
+import { PART_LABEL, type Evaluation, type Gradebook, type Part, type Score, type Student } from '../lib/types.ts';
+import { evalsOf, gradebookStats, partOf } from '../lib/calc.ts';
 
 type SortKey = 'nr' | 'naam' | 'pct';
 
@@ -18,6 +19,11 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
   const [editing, setEditing] = useState<Evaluation | 'new' | null>(null);
   const [rename, setRename] = useState(false);
   const [del, setDel] = useState(false);
+  const focusPart = focusEval ? gb?.evaluations.find((e) => e.id === focusEval) : undefined;
+  const [part, setPart] = useState<Part>(focusPart ? partOf(focusPart) : 'dw');
+  useEffect(() => {
+    if (focusPart) setPart(partOf(focusPart));
+  }, [focusEval]);
 
   // De volgorde op resultaat wordt enkel berekend bij het kiezen van de sortering,
   // zodat rijen niet verspringen terwijl je punten invult.
@@ -29,16 +35,16 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
     if (!g) return list;
     if (sort === 'naam') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
     if (sort === 'pct')
-      return [...list].sort((a, b) => (studentResult(g, a.id).pct ?? 2) - (studentResult(g, b.id).pct ?? 2));
+      return [...list].sort((a, b) => (studentResult(g, a.id, evalsOf(g, part)).pct ?? 2) - (studentResult(g, b.id, evalsOf(g, part)).pct ?? 2));
     return list;
-  }, [cls, sort, id]);
+  }, [cls, sort, id, part]);
 
   useEffect(() => {
     if (!focusEval) return;
     const el = document.querySelector<HTMLInputElement>(`input[data-ev="${focusEval}"]`);
     el?.scrollIntoView({ block: 'nearest', inline: 'center' });
     el?.focus();
-  }, [focusEval]);
+  }, [focusEval, part]);
 
   if (!gb || !cls) {
     return (
@@ -69,7 +75,7 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setEditing('new')}>
-            <Icon name="plus" /> Evaluatie toevoegen
+            <Icon name="plus" /> {part === 'pw' ? 'Proefwerk toevoegen' : 'Evaluatie toevoegen'}
           </button>
           <button className="btn" onClick={exportThis}>
             <Icon name="download" /> Excel
@@ -83,13 +89,39 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
         </div>
       </div>
 
-      {gb.evaluations.length === 0 ? (
+      <nav className="tabs" aria-label="Onderdelen">
+        {(['dw', 'pw'] as Part[]).map((p) => {
+          const n = evalsOf(gb, p).length;
+          const avg = gradebookStats(gb, cls, p).avgPct;
+          return (
+            <a
+              key={p}
+              href={`#/puntenboek/${gb.id}`}
+              className={part === p ? 'on' : ''}
+              aria-current={part === p ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setPart(p);
+              }}
+            >
+              {PART_LABEL[p]} <span className="faint small">({n})</span>
+              {avg !== null && <> · <Pct value={avg} /></>}
+            </a>
+          );
+        })}
+      </nav>
+
+      {evalsOf(gb, part).length === 0 ? (
         <div className="panel">
           <div className="empty">
-            <h2>Nog geen evaluaties</h2>
-            <p>Voeg een evaluatie toe met een naam en het maximum. Daarna typ je de punten rechtstreeks in de tabel.</p>
+            <h2>{part === 'pw' ? 'Nog geen proefwerken' : 'Nog geen evaluaties voor dagelijks werk'}</h2>
+            <p>
+              {part === 'pw'
+                ? 'Proefwerken vormen een apart onderdeel: ze krijgen hun eigen percentage en tellen niet mee voor het dagelijks werk.'
+                : 'Voeg een evaluatie toe met een naam en het maximum. Daarna typ je de punten rechtstreeks in de tabel.'}
+            </p>
             <button className="btn primary" onClick={() => setEditing('new')}>
-              <Icon name="plus" /> Evaluatie toevoegen
+              <Icon name="plus" /> {part === 'pw' ? 'Proefwerk toevoegen' : 'Evaluatie toevoegen'}
             </button>
           </div>
         </div>
@@ -115,16 +147,19 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
               Leeg of een code (A = afwezig, Z = ziek …) telt niet mee. Een 0 telt wel mee.
             </span>
           </div>
-          <ScoreGrid gb={gb} students={students} focusEval={focusEval} onEditEval={setEditing} />
+          <ScoreGrid gb={gb} evs={evalsOf(gb, part)} part={part} students={students} focusEval={focusEval} onEditEval={setEditing} />
         </>
       )}
 
       {editing && (
         <EvaluationDialog
           gbId={gb.id}
+          defaultPart={part}
           evaluation={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
           onSaved={(_, evId) => {
+            const saved = getData().gradebooks.find((g) => g.id === gb.id)?.evaluations.find((e) => e.id === evId);
+            if (saved) setPart(partOf(saved));
             if (editing === 'new')
               setTimeout(() => {
                 const el = document.querySelector<HTMLInputElement>(`input[data-ev="${evId}"]`);
@@ -180,9 +215,9 @@ function RenameDialog({ gb, onClose }: { gb: Gradebook; onClose: () => void }) {
 
 /* ---------------- het raster ---------------- */
 
-function ScoreGrid(props: { gb: Gradebook; students: Student[]; focusEval?: string; onEditEval: (e: Evaluation) => void }) {
+function ScoreGrid(props: { gb: Gradebook; evs: Evaluation[]; part: Part; students: Student[]; focusEval?: string; onEditEval: (e: Evaluation) => void }) {
   const { gb, students } = props;
-  const evs = gb.evaluations;
+  const evs = props.evs;
   const tableRef = useRef<HTMLTableElement>(null);
 
   const focusCell = (r: number, c: number) => {
@@ -240,14 +275,14 @@ function ScoreGrid(props: { gb: Gradebook; students: Student[]; focusEval?: stri
               </th>
             ))}
             <th className="total" style={{ textAlign: 'right', padding: '8px 12px' }}>
-              <div className="ev-name">Totaal</div>
+              <div className="ev-name">{props.part === 'pw' ? 'Totaal proefwerken' : 'Totaal dagelijks werk'}</div>
               <div className="ev-meta">ingevulde evaluaties</div>
             </th>
           </tr>
         </thead>
         <tbody>
           {students.map((st, r) => {
-            const res = studentResult(gb, st.id);
+            const res = studentResult(gb, st.id, evs);
             return (
               <tr key={st.id}>
                 <td className="sticky namecell">
@@ -297,7 +332,7 @@ function ScoreGrid(props: { gb: Gradebook; students: Student[]; focusEval?: stri
             <td className="total">
               <Pct
                 value={(() => {
-                  const v = students.map((s) => studentResult(gb, s.id).pct).filter((x): x is number => x !== null);
+                  const v = students.map((s) => studentResult(gb, s.id, evs).pct).filter((x): x is number => x !== null);
                   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
                 })()}
               />

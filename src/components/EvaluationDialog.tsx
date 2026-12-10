@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Dialog, today, useData } from './ui.tsx';
-import { EVALUATION_TYPES, type Evaluation } from '../lib/types.ts';
+import { EVALUATION_TYPES, PART_LABEL, type Evaluation, type Part } from '../lib/types.ts';
 import { addEvaluation, deleteEvaluation, updateEvaluation } from '../lib/store.ts';
 import { gradebookLabel, sortClasses } from '../lib/calc.ts';
 
@@ -8,6 +8,8 @@ import { gradebookLabel, sortClasses } from '../lib/calc.ts';
 export function EvaluationDialog(props: {
   gbId?: string;
   evaluation?: Evaluation;
+  /** onderdeel voor een nieuwe evaluatie (het tabblad dat open staat) */
+  defaultPart?: Part;
   onClose: () => void;
   onSaved?: (gbId: string, evId: string) => void;
 }) {
@@ -17,7 +19,8 @@ export function EvaluationDialog(props: {
   const [name, setName] = useState(ev?.name ?? '');
   const [max, setMax] = useState(ev ? String(ev.max).replace('.', ',') : '20');
   const [date, setDate] = useState(ev?.date ?? today());
-  const [type, setType] = useState(ev?.type ?? 'Toets');
+  const [part, setPart] = useState<Part>(ev?.part === 'pw' ? 'pw' : ev ? 'dw' : props.defaultPart ?? 'dw');
+  const [type, setType] = useState(ev?.type ?? (part === 'pw' ? 'Proefwerk' : 'Toets'));
   const [note, setNote] = useState(ev?.note ?? '');
   const [confirmDel, setConfirmDel] = useState(false);
 
@@ -30,7 +33,7 @@ export function EvaluationDialog(props: {
 
   const save = () => {
     if (!valid) return;
-    const patch = { name: name.trim(), max: maxNum, date: date || undefined, type, note: note.trim() || undefined };
+    const patch = { name: name.trim(), max: maxNum, date: date || undefined, type, part, note: note.trim() || undefined };
     if (ev) {
       updateEvaluation(gbId, ev.id, patch);
       props.onSaved?.(gbId, ev.id);
@@ -93,6 +96,30 @@ export function EvaluationDialog(props: {
             </select>
           </label>
         )}
+        <div className="field">
+          <span>Onderdeel</span>
+          <div className="seg" role="radiogroup" aria-label="Onderdeel">
+            {(['dw', 'pw'] as Part[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={part === p}
+                className={part === p ? 'on' : ''}
+                onClick={() => {
+                  setPart(p);
+                  if (p === 'pw' && (type === 'Toets' || !type)) setType('Proefwerk');
+                  if (p === 'dw' && type === 'Proefwerk') setType('Toets');
+                }}
+              >
+                {PART_LABEL[p]}
+              </button>
+            ))}
+          </div>
+          <span className="small muted" style={{ fontWeight: 400 }}>
+            {part === 'pw' ? 'Telt enkel mee voor het resultaat van de proefwerken.' : 'Telt mee voor het dagelijks werk (permanente evaluatie).'}
+          </span>
+        </div>
         <label className="field">
           <span>Naam</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="bv. Toets Excel week 5" />

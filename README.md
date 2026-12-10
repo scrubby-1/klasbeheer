@@ -14,6 +14,10 @@ Je kan je bestaande Excel-puntenboek importeren: elk tabblad wordt een klas met 
 - **De regel voor het percentage** is dezelfde als in het Excel-puntenboek: enkel de evaluaties die je invult, tellen mee.
   - Laat een vak leeg of typ een code (bv. `A` = afwezig, `Z` = ziek) als een leerling niet deelnam.
   - Een `0` telt wel mee.
+- **Dagelijks werk en proefwerken**: elk puntenboek heeft twee onderdelen.
+  - Proefwerken krijgen hun eigen percentage en tellen nooit mee voor het dagelijks werk (permanente evaluatie).
+  - Bij een nieuwe evaluatie kies je het onderdeel.
+  - Overal zie je beide resultaten apart. In de Excel-export krijgt elk onderdeel een eigen totaalkolom.
 - **Leerlingfiche**: alle punten van één leerling per vak, plus een notitieveld.
 - **Klassen en leerlingen**: leerlingen toevoegen (een lijst plakken kan) en bewerken. Leerlingen die vertrekken kan je archiveren.
 - **Importeren uit Excel (.xlsx)**:

@@ -44,6 +44,8 @@ export interface Evaluation {
   max: number;
   date?: string; // ISO yyyy-mm-dd
   type?: string; // toets, taak, permanente evaluatie ...
+  /** onderdeel: dagelijks werk (standaard) of proefwerk; die worden apart berekend */
+  part?: Part;
   note?: string;
   createdAt: string;
 }
@@ -65,4 +67,10 @@ export interface AppData {
   updatedAt: string;
 }
 
-export const EVALUATION_TYPES = ['Toets', 'Taak', 'Opdracht', 'Permanente evaluatie', 'Examen', 'Andere'];
+export const EVALUATION_TYPES = ['Toets', 'Taak', 'Opdracht', 'Permanente evaluatie', 'Proefwerk', 'Examen', 'Andere'];
+
+/** dw = dagelijks werk (permanente evaluatie), pw = proefwerken/examens */
+export type Part = 'dw' | 'pw';
+export const PARTS: Part[] = ['dw', 'pw'];
+export const PART_LABEL: Record<Part, string> = { dw: 'Dagelijks werk', pw: 'Proefwerken' };
+export const PART_SHORT: Record<Part, string> = { dw: 'DW', pw: 'PW' };

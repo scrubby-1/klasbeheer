@@ -1,7 +1,7 @@
 // Herkent puntenboeken in een Excel-bestand: één tabblad = één klas + vak.
 import { cellAt, numToCol, readXlsx, type SheetGrid } from './xlsx.ts';
 import { normName } from './calc.ts';
-import type { AppData, Gradebook, Score } from './types.ts';
+import type { AppData, Gradebook, Part, Score } from './types.ts';
 import { now, uid } from './store.ts';
 
 export interface ParsedEvaluation {
@@ -9,6 +9,8 @@ export interface ParsedEvaluation {
   name: string;
   max: number | null;
   suggestedMax: number;
+  /** dagelijks werk of proefwerk; herkend aan een groepstitel boven de kolommen of aan de naam */
+  part: Part;
 }
 
 export interface ParsedStudent {
@@ -32,6 +34,9 @@ export interface ParsedSheet {
 
 const LABEL = /^(leerling(en)?|naam|totaal|totalen|maximum|max\.?|nr\.?|nummer|klaslijst.*|klastitularis.*|aantal leerlingen.*)$/i;
 const GENERIC = /^kolom\s*\d+$/i;
+const GROUP_DW = /^(dagelijks\s+werk|permanente\s+evaluatie|dw)$/i;
+const GROUP_PW = /^(proefwerken?|examens?|pw)$/i;
+const NAME_PW = /\b(proefwerk|examen)\b/i;
 const PCT_HEADER = /(totaal|%|percent|gemiddelde|trimester|resultaat)/i;
 const MAX_LABEL = /^(totaal|max\.?|maximum|op)$/i;
 
@@ -138,6 +143,23 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
     return false;
   };
 
+  // groepstitels ("Dagelijks werk" / "Proefwerken") boven de evaluaties: gelden tot de volgende titel rechts
+  const groupStarts: { c: number; part: Part }[] = [];
+  for (let r = 1; r < firstStudent; r++) {
+    if (r === maxRow) continue;
+    for (let c = nameCol + 1; c <= g.maxCol; c++) {
+      const t = str(cellAt(g, r, c)?.v);
+      if (GROUP_DW.test(t)) groupStarts.push({ c, part: 'dw' });
+      else if (GROUP_PW.test(t)) groupStarts.push({ c, part: 'pw' });
+    }
+  }
+  groupStarts.sort((a, b) => a.c - b.c);
+  const partFor = (c: number, name: string): Part => {
+    let part: Part | null = null;
+    for (const gs of groupStarts) if (gs.c <= c) part = gs.part;
+    return part ?? (NAME_PW.test(name) ? 'pw' : 'dw');
+  };
+
   const evaluations: ParsedEvaluation[] = [];
   const evalCols: number[] = [];
   const skippedColumns: string[] = [];
@@ -164,7 +186,7 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
     for (let r = firstStudent - 1; r >= 1; r--) {
       if (r === maxRow) continue;
       const t = str(cellAt(g, r, c)?.v);
-      if (t && !GENERIC.test(t) && !LABEL.test(t) && !/^klas/i.test(t)) {
+      if (t && !GENERIC.test(t) && !LABEL.test(t) && !/^klas/i.test(t) && !GROUP_DW.test(t) && !GROUP_PW.test(t)) {
         name = t;
         break;
       }
@@ -174,7 +196,7 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
       name = `Evaluatie ${evaluations.length + 1}`;
     }
     const suggested = max ?? (highest > 0 ? (highest <= 1 ? 1 : highest <= 5 ? 5 : Math.ceil(highest / 10) * 10) : 10);
-    evaluations.push({ col: numToCol(c), name, max, suggestedMax: suggested });
+    evaluations.push({ col: numToCol(c), name, max, suggestedMax: suggested, part: partFor(c, name) });
     evalCols.push(c);
   }
 
@@ -261,9 +283,12 @@ export function applyImport(d: AppData, sheets: ParsedSheet[], mode: MergeMode):
       const max = pe.max ?? pe.suggestedMax;
       let ev = gb!.evaluations.find((e) => normName(e.name) === normName(pe.name));
       if (!ev) {
-        ev = { id: uid(), name: pe.name, max, createdAt: now() };
+        ev = { id: uid(), name: pe.name, max, part: pe.part, createdAt: now() };
         gb!.evaluations.push(ev);
-      } else ev.max = max;
+      } else {
+        ev.max = max;
+        ev.part = pe.part;
+      }
       const bucket = (gb!.scores[ev.id] ??= {});
       sh.students.forEach((ps, si) => {
         const s = ps.scores[i];

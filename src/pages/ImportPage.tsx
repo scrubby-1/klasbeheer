@@ -143,7 +143,7 @@ export function ImportPage() {
                     ))}
                     {s.evaluations.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <div className="ev-edit small muted"><span>Kolom</span><span>Evaluatie</span><span>Maximum</span><span>Gemiddelde</span></div>
+                        <div className="ev-edit small muted"><span>Kolom</span><span>Evaluatie</span><span>Maximum</span><span>Onderdeel</span><span>Gemiddelde</span></div>
                         {s.evaluations.map((e, j) => {
                           const max = e.max ?? e.suggestedMax;
                           const nums = s.students.map((st) => st.scores[j]).filter(isNum);
@@ -163,6 +163,15 @@ export function ImportPage() {
                                 }}
                                 aria-label={`Maximum evaluatie kolom ${e.col}`}
                               />
+                              <select
+                                className="input"
+                                value={e.part}
+                                onChange={(ev) => patch(i, (x) => (x.evaluations[j].part = ev.target.value === 'pw' ? 'pw' : 'dw'))}
+                                aria-label={`Onderdeel evaluatie kolom ${e.col}`}
+                              >
+                                <option value="dw">Dagelijks werk</option>
+                                <option value="pw">Proefwerk</option>
+                              </select>
                               <span className="small muted num">{nums.length} ingevuld · {fmtPct(avg)}</span>
                             </div>
                           );

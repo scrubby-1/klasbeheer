@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Confirm, Dialog, Icon, Pct, go, toast, useData } from '../components/ui.tsx';
-import { gradebookStats, sortStudents, studentResult } from '../lib/calc.ts';
+import { evalsOf, gradebookStats, partResult, sortStudents } from '../lib/calc.ts';
 import {
   addClass, addGradebook, addStudents, deleteClass, deleteStudent, undo, updateClass, updateStudent,
 } from '../lib/store.ts';
@@ -127,7 +127,8 @@ export function ClassPage({ id }: { id: string }) {
                 <tr>
                   <th>Vak</th>
                   <th className="r">Evaluaties</th>
-                  <th className="r">Gemiddelde</th>
+                  <th className="r">Dagelijks werk</th>
+                  <th className="r">Proefwerken</th>
                   <th className="r">Onder 50%</th>
                   <th className="r">Nog in te vullen</th>
                 </tr>
@@ -135,12 +136,19 @@ export function ClassPage({ id }: { id: string }) {
               <tbody>
                 {gbs.map((g) => {
                   const s = gradebookStats(g, cls);
+                  const pw = gradebookStats(g, cls, 'pw');
+                  const nPw = evalsOf(g, 'pw').length;
                   return (
                     <tr key={g.id} className="clickable" onClick={() => go(`puntenboek/${g.id}`)}>
                       <td><a href={`#/puntenboek/${g.id}`} onClick={(e) => e.stopPropagation()}><strong>{g.subject}</strong></a></td>
-                      <td className="r num">{g.evaluations.length}</td>
+                      <td className="r num">{g.evaluations.length - nPw}{nPw ? <span className="faint"> + {nPw} PW</span> : ''}</td>
                       <td className="r"><Pct value={s.avgPct} /></td>
-                      <td className="r num">{s.below50 ? <span className="tag bad">{s.below50}</span> : 0}</td>
+                      <td className="r">{nPw ? <Pct value={pw.avgPct} /> : <span className="faint">–</span>}</td>
+                      <td className="r num">
+                        {s.below50 ? <span className="tag bad">DW {s.below50}</span> : nPw ? '' : 0}
+                        {pw.below50 ? <span className="tag bad" style={{ marginLeft: 4 }}>PW {pw.below50}</span> : ''}
+                        {!s.below50 && !pw.below50 && nPw ? 0 : ''}
+                      </td>
                       <td className="r num">{s.missingCells || '–'}</td>
                     </tr>
                   );
@@ -174,7 +182,10 @@ export function ClassPage({ id }: { id: string }) {
                   <th style={{ width: 50 }}>Nr.</th>
                   <th>Leerling</th>
                   {gbs.map((g) => (
-                    <th key={g.id} className="r">{g.subject}</th>
+                    <th key={g.id} className="r">
+                      {g.subject}
+                      {evalsOf(g, 'pw').length > 0 && <div className="faint small" style={{ fontWeight: 400 }}>DW · PW</div>}
+                    </th>
                   ))}
                   <th style={{ width: 90 }} />
                 </tr>
@@ -188,7 +199,10 @@ export function ClassPage({ id }: { id: string }) {
                       {s.archived && <span className="tag" style={{ marginLeft: 8 }}>gearchiveerd</span>}
                     </td>
                     {gbs.map((g) => (
-                      <td key={g.id} className="r"><Pct value={studentResult(g, s.id).pct} /></td>
+                      <td key={g.id} className="r" style={{ whiteSpace: 'nowrap' }}>
+                        <Pct value={partResult(g, s.id, 'dw').pct} />
+                        {evalsOf(g, 'pw').length > 0 && <> <span className="faint">·</span> <Pct value={partResult(g, s.id, 'pw').pct} /></>}
+                      </td>
                     ))}
                     <td className="r" onClick={(e) => e.stopPropagation()}>
                       <button className="icon-btn" aria-label={`${s.name} bewerken`} onClick={() => setEdit(s)}>

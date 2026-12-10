@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pct, useData } from '../components/ui.tsx';
-import { fmtDate, fmtNum, fmtScore, getScore, isNum, sortStudents, studentResult } from '../lib/calc.ts';
+import { evalsOf, fmtDate, fmtNum, fmtScore, getScore, isNum, partResult, sortStudents } from '../lib/calc.ts';
+import { PARTS, PART_LABEL, PART_SHORT } from '../lib/types.ts';
 import { updateStudent } from '../lib/store.ts';
 
 export function StudentPage({ classId, studentId }: { classId: string; studentId: string }) {
@@ -42,16 +43,17 @@ export function StudentPage({ classId, studentId }: { classId: string; studentId
       {gbs.length === 0 && <p className="muted">Deze klas heeft nog geen puntenboek.</p>}
 
       {gbs.map((g) => {
-        const res = studentResult(g, st.id);
+        const parts = PARTS.filter((p) => p === 'dw' || evalsOf(g, p).length > 0);
         return (
           <section className="panel" key={g.id}>
             <div className="panel-head">
               <h2><a href={`#/puntenboek/${g.id}`} style={{ color: 'var(--ink)' }}>{g.subject}</a></h2>
-              <span>
-                <Pct value={res.pct} />{' '}
-                <span className="small muted num">
-                  {res.max ? `${fmtNum(res.got)} / ${fmtNum(res.max)} · ${res.count} van ${g.evaluations.length} evaluaties` : 'nog geen punten'}
-                </span>
+              <span style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                {parts.map((p) => (
+                  <span key={p}>
+                    <span className="small muted">{PART_SHORT[p]}</span> <Pct value={partResult(g, st.id, p).pct} />
+                  </span>
+                ))}
               </span>
             </div>
             {g.evaluations.length > 0 && (
@@ -66,8 +68,19 @@ export function StudentPage({ classId, studentId }: { classId: string; studentId
                       <th className="r">%</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {g.evaluations.map((ev) => {
+                  {parts.map((p) => {
+                    const res = partResult(g, st.id, p);
+                    const evs = evalsOf(g, p);
+                    return (
+                  <tbody key={p}>
+                    <tr className="group-row">
+                      <td colSpan={2}><strong>{PART_LABEL[p]}</strong></td>
+                      <td className="r num small muted" colSpan={2}>
+                        {res.max ? `${fmtNum(res.got)} / ${fmtNum(res.max)} · ${res.count} van ${evs.length}` : evs.length ? 'nog geen punten' : 'geen evaluaties'}
+                      </td>
+                      <td className="r"><Pct value={res.pct} /></td>
+                    </tr>
+                    {evs.map((ev) => {
                       const s = getScore(g, ev.id, st.id);
                       return (
                         <tr key={ev.id}>
@@ -80,6 +93,8 @@ export function StudentPage({ classId, studentId }: { classId: string; studentId
                       );
                     })}
                   </tbody>
+                    );
+                  })}
                 </table>
               </div>
             )}

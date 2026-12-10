@@ -1,4 +1,4 @@
-import type { AppData, Evaluation, Gradebook, SchoolClass, Score, Student } from './types.ts';
+import type { AppData, Evaluation, Gradebook, Part, SchoolClass, Score, Student } from './types.ts';
 
 export function isNum(s: Score | undefined): s is number {
   return typeof s === 'number' && Number.isFinite(s);
@@ -21,7 +21,18 @@ export interface Result {
  * Enkel evaluaties met een ingevuld getal tellen mee (zelfde regel als in het Excel-puntenboek):
  * som van de behaalde punten / som van de maxima van die evaluaties.
  */
-export function studentResult(gb: Gradebook, studentId: string, evaluations: Evaluation[] = gb.evaluations): Result {
+export const partOf = (ev: Evaluation): Part => (ev.part === 'pw' ? 'pw' : 'dw');
+
+/** Evaluaties van één onderdeel (dagelijks werk of proefwerken), in hun volgorde. */
+export function evalsOf(gb: Gradebook, part: Part): Evaluation[] {
+  return gb.evaluations.filter((e) => partOf(e) === part);
+}
+
+/**
+ * Resultaat van een leerling. Standaard enkel het dagelijks werk: proefwerken zijn een apart onderdeel
+ * en tellen daar nooit in mee. Gebruik partResult(gb, id, 'pw') voor de proefwerken.
+ */
+export function studentResult(gb: Gradebook, studentId: string, evaluations: Evaluation[] = evalsOf(gb, 'dw')): Result {
   let got = 0;
   let max = 0;
   let count = 0;
@@ -85,9 +96,10 @@ export interface GradebookStats {
   missingCells: number;
 }
 
-export function gradebookStats(gb: Gradebook, cls: SchoolClass | undefined): GradebookStats {
+/** Statistieken van een puntenboek voor één onderdeel (standaard dagelijks werk); missingCells telt alle onderdelen. */
+export function gradebookStats(gb: Gradebook, cls: SchoolClass | undefined, part: Part = 'dw'): GradebookStats {
   const students = activeStudents(cls);
-  const pcts = students.map((student) => ({ student, pct: studentResult(gb, student.id).pct }));
+  const pcts = students.map((student) => ({ student, pct: partResult(gb, student.id, part).pct }));
   const vals = pcts.map((p) => p.pct).filter((p): p is number => p !== null);
   let missingCells = 0;
   for (const ev of gb.evaluations) for (const st of students) {
@@ -165,4 +177,8 @@ export function classOf(data: AppData, gb: Gradebook): SchoolClass | undefined {
 export function gradebookLabel(data: AppData, gb: Gradebook): string {
   const c = classOf(data, gb);
   return `${c?.name ?? '?'} · ${gb.subject}`;
+}
+
+export function partResult(gb: Gradebook, studentId: string, part: Part): Result {
+  return studentResult(gb, studentId, evalsOf(gb, part));
 }

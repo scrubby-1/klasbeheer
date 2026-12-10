@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Icon, Pct, Progress, Strip, useData } from '../components/ui.tsx';
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import { NewClassDialog } from './ClassPage.tsx';
+import { PARTS, PART_SHORT } from '../lib/types.ts';
 import {
-  activeStudents, evalStats, fmtDate, fmtPct, gradebookStats, sortClasses, studentResult,
+  activeStudents, evalStats, fmtDate, fmtPct, gradebookStats, sortClasses, studentResult, evalsOf, partResult,
 } from '../lib/calc.ts';
 
 export function OverviewPage() {
@@ -62,7 +63,9 @@ export function OverviewPage() {
     for (const st of activeStudents(cls)) {
       const items = data.gradebooks
         .filter((g) => g.classId === cls.id)
-        .map((g) => ({ subject: g.subject, pct: studentResult(g, st.id).pct, gbId: g.id }))
+        .flatMap((g) =>
+          PARTS.map((p) => ({ subject: p === 'pw' ? `${g.subject} ${PART_SHORT.pw}` : g.subject, pct: partResult(g, st.id, p).pct, gbId: g.id + p })),
+        )
         .filter((x): x is { subject: string; pct: number; gbId: string } => x.pct !== null && x.pct < 0.5);
       if (items.length) attention.push({ classId: cls.id, className: cls.name, studentId: st.id, name: st.name, items });
     }
@@ -109,19 +112,22 @@ export function OverviewPage() {
                     <span className="small muted">{activeStudents(cls).length} leerlingen</span>
                   </div>
                   {gbs.length === 0 && <p className="small faint">Nog geen vak. Open de klas om een puntenboek toe te voegen.</p>}
-                  {gbs.map((g) => {
-                    const st = gradebookStats(g, cls);
-                    return (
-                      <a className="gb-line" key={g.id} href={`#/puntenboek/${g.id}`}>
-                        <span className="gb-name">
-                          {g.subject}{' '}
-                          <span className="faint small">· {g.evaluations.length} eval.</span>
-                        </span>
-                        <Strip values={st.pcts.map((p) => p.pct)} avg={st.avgPct} />
-                        <Pct value={st.avgPct} />
-                      </a>
-                    );
-                  })}
+                  {gbs.flatMap((g) =>
+                    PARTS.filter((p) => p === 'dw' || evalsOf(g, p).length > 0).map((p) => {
+                      const st = gradebookStats(g, cls, p);
+                      const n = evalsOf(g, p).length;
+                      return (
+                        <a className={`gb-line${p === 'pw' ? ' sub' : ''}`} key={g.id + p} href={`#/puntenboek/${g.id}`}>
+                          <span className="gb-name">
+                            {p === 'pw' ? <span className="muted">↳ proefwerken</span> : g.subject}{' '}
+                            <span className="faint small">· {n} {p === 'pw' ? 'PW' : 'eval.'}</span>
+                          </span>
+                          <Strip values={st.pcts.map((x) => x.pct)} avg={st.avgPct} />
+                          <Pct value={st.avgPct} />
+                        </a>
+                      );
+                    }),
+                  )}
                 </div>
               );
             })}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Confirm, Icon, toast, today, useData } from '../components/ui.tsx';
-import { fmtDate, fmtPct, pctTone, studentResult } from '../lib/calc.ts';
+import { evalsOf, fmtDate, fmtPct, partResult, pctTone } from '../lib/calc.ts';
 import {
   MAX_DESKS, createPlan, presentStudents, reorderPlan, reseatAll, reseatStudent, unseatStudent, lastUsedRow, moveStudent, normalizePlan, orderInPlan, reflowPlan, seatKey, seatableStudents, seatsPerDesk,
   shuffled, splitName, fillPlan,
@@ -149,7 +149,8 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
   const rows = plan.rows;
   const count = Object.keys(plan.seats).length;
   const capacity = rows * plan.desksPerRow * per;
-  const gb = gbs.find((g) => g.id === overlay);
+  const [overlayGb, overlayPart] = overlay.split(':');
+  const gb = gbs.find((g) => g.id === overlayGb);
 
   const save = (p: SeatingPlan, msg?: string) => {
     setSeating(cls.id, p);
@@ -298,7 +299,10 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
           Toon resultaat
           <select className="input" value={overlay} onChange={(e) => setOverlay(e.target.value)}>
             <option value="">niets</option>
-            {gbs.map((g) => <option key={g.id} value={g.id}>{g.subject}</option>)}
+            {gbs.flatMap((g) => [
+              <option key={g.id} value={g.id}>{g.subject} – dagelijks werk</option>,
+              ...(evalsOf(g, 'pw').length ? [<option key={g.id + ':pw'} value={g.id + ':pw'}>{g.subject} – proefwerken</option>] : []),
+            ])}
           </select>
         </label>
         <label className="check small">
@@ -335,7 +339,7 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
                   const key = seatKey(r, c, s);
                   const id = plan.seats[key];
                   const st = id ? students.get(id) : undefined;
-                  const res = st && gb ? studentResult(gb, st.id) : null;
+                  const res = st && gb ? partResult(gb, st.id, overlayPart === 'pw' ? 'pw' : 'dw') : null;
                   const nm = st ? splitName(st.name) : null;
                   return (
                     <button

@@ -260,8 +260,12 @@ export function moveEvaluation(gbId: string, evId: string, dir: -1 | 1) {
     const g = d.gradebooks.find((x) => x.id === gbId);
     if (!g) return;
     const i = g.evaluations.findIndex((e) => e.id === evId);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= g.evaluations.length) return;
+    if (i < 0) return;
+    // wisselen met de buur van hetzelfde onderdeel (dagelijks werk / proefwerken)
+    const part = g.evaluations[i].part === 'pw' ? 'pw' : 'dw';
+    let j = i + dir;
+    while (j >= 0 && j < g.evaluations.length && (g.evaluations[j].part === 'pw' ? 'pw' : 'dw') !== part) j += dir;
+    if (j < 0 || j >= g.evaluations.length) return;
     [g.evaluations[i], g.evaluations[j]] = [g.evaluations[j], g.evaluations[i]];
   });
 }

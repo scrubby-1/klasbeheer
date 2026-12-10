@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Icon, Pct, Progress, go, useData } from '../components/ui.tsx';
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import { activeStudents, evalStats, fmtDate, fmtNum, normName, sortClasses } from '../lib/calc.ts';
-import { EVALUATION_TYPES } from '../lib/types.ts';
+import { EVALUATION_TYPES, PART_LABEL, type Part } from '../lib/types.ts';
 
 type SortKey = 'date' | 'class' | 'name' | 'avg' | 'filled';
 
@@ -12,6 +12,7 @@ export function EvaluationsPage() {
   const [classId, setClassId] = useState('');
   const [subject, setSubject] = useState('');
   const [type, setType] = useState('');
+  const [part, setPart] = useState<'' | Part>('');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>('date');
   const [asc, setAsc] = useState(false);
@@ -33,6 +34,7 @@ export function EvaluationsPage() {
     .filter((r) => !classId || r.gb.classId === classId)
     .filter((r) => !subject || r.gb.subject === subject)
     .filter((r) => !type || (r.ev.type ?? '') === type)
+    .filter((r) => !part || (r.ev.part === 'pw' ? 'pw' : 'dw') === part)
     .filter((r) => !onlyOpen || r.filled < 1)
     .filter((r) => !q || normName(`${r.ev.name} ${r.cls?.name} ${r.gb.subject}`).includes(normName(q)));
 
@@ -89,6 +91,11 @@ export function EvaluationsPage() {
           <option value="">Alle vakken</option>
           {subjects.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <select className="input" value={part} onChange={(e) => setPart(e.target.value as '' | Part)} aria-label="Onderdeel">
+          <option value="">Alle onderdelen</option>
+          <option value="dw">{PART_LABEL.dw}</option>
+          <option value="pw">{PART_LABEL.pw}</option>
+        </select>
         <select className="input" value={type} onChange={(e) => setType(e.target.value)} aria-label="Soort">
           <option value="">Alle soorten</option>
           {EVALUATION_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -124,7 +131,8 @@ export function EvaluationsPage() {
                     <td style={{ whiteSpace: 'nowrap' }}><strong>{cls?.name}</strong> <span className="muted">{gb.subject}</span></td>
                     <td>
                       <a href={`#/puntenboek/${gb.id}/${ev.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--ink)' }}>{ev.name}</a>
-                      {ev.type && <span className="tag" style={{ marginLeft: 8 }}>{ev.type}</span>}
+                      {ev.part === 'pw' && <span className="tag warn" style={{ marginLeft: 8 }}>Proefwerk</span>}
+                      {ev.type && !(ev.part === 'pw' && ev.type === 'Proefwerk') && <span className="tag" style={{ marginLeft: 8 }}>{ev.type}</span>}
                     </td>
                     <td className="r num">{fmtNum(ev.max)}</td>
                     <td className="r">
