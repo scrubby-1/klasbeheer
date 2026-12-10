@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Confirm, Dialog, Icon, Pct, go, toast, useData } from '../components/ui.tsx';
+import { Confirm, Dialog, Icon, Pct, go, toast, useData, TermChip, useTerm } from '../components/ui.tsx';
 import { evalsOf, gradebookStats, partResult, sortStudents } from '../lib/calc.ts';
 import {
   addClass, addGradebook, addStudents, deleteClass, deleteStudent, undo, updateClass, updateStudent,
@@ -56,6 +56,7 @@ export function NewClassDialog({ onClose }: { onClose: () => void }) {
 
 export function ClassPage({ id }: { id: string }) {
   const data = useData();
+  useTerm();
   const cls = data.classes.find((c) => c.id === id);
   const [addOpen, setAddOpen] = useState(false);
   const [edit, setEdit] = useState<Student | null>(null);
@@ -91,7 +92,7 @@ export function ClassPage({ id }: { id: string }) {
       <div className="page-head">
         <div>
           <div className="crumbs"><a href="#/">Overzicht</a></div>
-          <h1>{cls.name}</h1>
+          <h1>{cls.name} <TermChip /></h1>
           {cls.titularis && <p className="muted" style={{ marginTop: 6 }}>Klastitularis: {cls.titularis}</p>}
         </div>
         <div className="actions">
@@ -141,7 +142,7 @@ export function ClassPage({ id }: { id: string }) {
                   return (
                     <tr key={g.id} className="clickable" onClick={() => go(`puntenboek/${g.id}`)}>
                       <td><a href={`#/puntenboek/${g.id}`} onClick={(e) => e.stopPropagation()}><strong>{g.subject}</strong></a></td>
-                      <td className="r num">{g.evaluations.length - nPw}{nPw ? <span className="faint"> + {nPw} PW</span> : ''}</td>
+                      <td className="r num">{evalsOf(g, 'dw').length}{nPw ? <span className="faint"> + {nPw} PW</span> : ''}</td>
                       <td className="r"><Pct value={s.avgPct} /></td>
                       <td className="r">{nPw ? <Pct value={pw.avgPct} /> : <span className="faint">–</span>}</td>
                       <td className="r num">

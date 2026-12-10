@@ -1,5 +1,6 @@
-import type { AppData, Evaluation, Gradebook, SchoolClass, Score, SeatingPlan, Student } from './types.ts';
+import type { AppData, Evaluation, Gradebook, SchoolClass, Score, SeatingPlan, Student, TermSettings } from './types.ts';
 import { normalizePlan } from './seating.ts';
+import { setTermSettingsProvider, termOf, termSettings } from './terms.ts';
 
 const KEY = 'klasbeheer:data:v1';
 
@@ -43,6 +44,7 @@ export function isValidData(d: unknown): d is AppData {
 }
 
 let data: AppData = emptyData();
+setTermSettingsProvider(() => data.settings?.terms);
 const listeners = new Set<() => void>();
 const changeListeners = new Set<(d: AppData) => void>();
 const history: AppData[] = [];
@@ -262,9 +264,11 @@ export function moveEvaluation(gbId: string, evId: string, dir: -1 | 1) {
     const i = g.evaluations.findIndex((e) => e.id === evId);
     if (i < 0) return;
     // wisselen met de buur van hetzelfde onderdeel (dagelijks werk / proefwerken)
-    const part = g.evaluations[i].part === 'pw' ? 'pw' : 'dw';
+    const s = termSettings();
+    const key = (e: Evaluation) => `${e.part === 'pw' ? 'pw' : 'dw'}${termOf(e, s)}`;
+    const k = key(g.evaluations[i]);
     let j = i + dir;
-    while (j >= 0 && j < g.evaluations.length && (g.evaluations[j].part === 'pw' ? 'pw' : 'dw') !== part) j += dir;
+    while (j >= 0 && j < g.evaluations.length && key(g.evaluations[j]) !== k) j += dir;
     if (j < 0 || j >= g.evaluations.length) return;
     [g.evaluations[i], g.evaluations[j]] = [g.evaluations[j], g.evaluations[i]];
   });
@@ -303,5 +307,11 @@ export function setScore(gbId: string, evId: string, studentId: string, score: S
     g2.scores[evId] ??= {};
     if (score === null) delete g2.scores[evId][studentId];
     else g2.scores[evId][studentId] = score;
+  });
+}
+
+export function setTermSettings(terms: TermSettings) {
+  update((d) => {
+    d.settings = { ...(d.settings ?? {}), terms };
   });
 }

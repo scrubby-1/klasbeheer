@@ -1,7 +1,8 @@
 // Herkent puntenboeken in een Excel-bestand: één tabblad = één klas + vak.
 import { cellAt, numToCol, readXlsx, type SheetGrid } from './xlsx.ts';
 import { normName } from './calc.ts';
-import type { AppData, Gradebook, Part, Score } from './types.ts';
+import { termOf } from './terms.ts';
+import type { AppData, Gradebook, Part, Score, Term } from './types.ts';
 import { now, uid } from './store.ts';
 
 export interface ParsedEvaluation {
@@ -11,6 +12,8 @@ export interface ParsedEvaluation {
   suggestedMax: number;
   /** dagelijks werk of proefwerk; herkend aan een groepstitel boven de kolommen of aan de naam */
   part: Part;
+  /** trimester uit een groepstitel ("Trimester 2") boven de kolommen; zonder titel: volgens datum */
+  term?: Term;
 }
 
 export interface ParsedStudent {
@@ -37,6 +40,7 @@ const GENERIC = /^kolom\s*\d+$/i;
 const GROUP_DW = /^(dagelijks\s+werk|permanente\s+evaluatie|dw)$/i;
 const GROUP_PW = /^(proefwerken?|examens?|pw)$/i;
 const NAME_PW = /\b(proefwerk|examen)\b/i;
+const GROUP_TERM = /^(?:trimester|trim\.?|tri\.?|t)\s*([123])$/i;
 const PCT_HEADER = /(totaal|%|percent|gemiddelde|trimester|resultaat)/i;
 const MAX_LABEL = /^(totaal|max\.?|maximum|op)$/i;
 
@@ -145,15 +149,24 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
 
   // groepstitels ("Dagelijks werk" / "Proefwerken") boven de evaluaties: gelden tot de volgende titel rechts
   const groupStarts: { c: number; part: Part }[] = [];
+  const termStarts: { c: number; term: Term }[] = [];
   for (let r = 1; r < firstStudent; r++) {
     if (r === maxRow) continue;
     for (let c = nameCol + 1; c <= g.maxCol; c++) {
       const t = str(cellAt(g, r, c)?.v);
       if (GROUP_DW.test(t)) groupStarts.push({ c, part: 'dw' });
       else if (GROUP_PW.test(t)) groupStarts.push({ c, part: 'pw' });
+      const tm = GROUP_TERM.exec(t);
+      if (tm) termStarts.push({ c, term: Number(tm[1]) as Term });
     }
   }
   groupStarts.sort((a, b) => a.c - b.c);
+  termStarts.sort((a, b) => a.c - b.c);
+  const termFor = (c: number): Term | undefined => {
+    let term: Term | undefined;
+    for (const ts of termStarts) if (ts.c <= c) term = ts.term;
+    return term;
+  };
   const partFor = (c: number, name: string): Part => {
     let part: Part | null = null;
     for (const gs of groupStarts) if (gs.c <= c) part = gs.part;
@@ -186,7 +199,7 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
     for (let r = firstStudent - 1; r >= 1; r--) {
       if (r === maxRow) continue;
       const t = str(cellAt(g, r, c)?.v);
-      if (t && !GENERIC.test(t) && !LABEL.test(t) && !/^klas/i.test(t) && !GROUP_DW.test(t) && !GROUP_PW.test(t)) {
+      if (t && !GENERIC.test(t) && !LABEL.test(t) && !/^klas/i.test(t) && !GROUP_DW.test(t) && !GROUP_PW.test(t) && !GROUP_TERM.test(t)) {
         name = t;
         break;
       }
@@ -196,7 +209,7 @@ export function parseSheet(g: SheetGrid): ParsedSheet {
       name = `Evaluatie ${evaluations.length + 1}`;
     }
     const suggested = max ?? (highest > 0 ? (highest <= 1 ? 1 : highest <= 5 ? 5 : Math.ceil(highest / 10) * 10) : 10);
-    evaluations.push({ col: numToCol(c), name, max, suggestedMax: suggested, part: partFor(c, name) });
+    evaluations.push({ col: numToCol(c), name, max, suggestedMax: suggested, part: partFor(c, name), term: termFor(c) });
     evalCols.push(c);
   }
 
@@ -281,13 +294,18 @@ export function applyImport(d: AppData, sheets: ParsedSheet[], mode: MergeMode):
 
     sh.evaluations.forEach((pe, i) => {
       const max = pe.max ?? pe.suggestedMax;
-      let ev = gb!.evaluations.find((e) => normName(e.name) === normName(pe.name));
+      // zelfde naam in een ander trimester (of onderdeel) is een andere evaluatie
+      let ev = gb!.evaluations.find(
+        (e) => normName(e.name) === normName(pe.name) && (!pe.term || termOf(e) === pe.term) && (e.part === 'pw' ? 'pw' : 'dw') === pe.part,
+      );
       if (!ev) {
         ev = { id: uid(), name: pe.name, max, part: pe.part, createdAt: now() };
+        if (pe.term) ev.term = pe.term;
         gb!.evaluations.push(ev);
       } else {
         ev.max = max;
         ev.part = pe.part;
+        if (pe.term) ev.term = pe.term;
       }
       const bucket = (gb!.scores[ev.id] ??= {});
       sh.students.forEach((ps, si) => {

@@ -101,3 +101,41 @@ console.log('\nAlle controles geslaagd.');
   assert.equal(partResult(g2, s1.id, 'pw').pct, 45 / 50);
   console.log('Dagelijks werk / proefwerken: geslaagd.');
 }
+
+// Trimesters: elk trimester apart berekend; export -> import behoudt het trimester
+{
+  const { partResult, evalsOf } = await import('../src/lib/calc.ts');
+  const { termOf, setSelectedTerm } = await import('../src/lib/terms.ts');
+  const d = emptyData();
+  d.classes.push({ id: 'c1', name: 'b4T', students: [{ id: 's1', name: 'Test An', nr: 1 }], createdAt: '' });
+  d.gradebooks.push({
+    id: 'g1', classId: 'c1', subject: 'Excel', createdAt: '',
+    evaluations: [
+      { id: 'a', name: 'Toets sept', max: 10, date: '2026-09-20', createdAt: '' },
+      { id: 'b', name: 'Toets jan', max: 10, date: '2027-01-15', createdAt: '' },
+      { id: 'c', name: 'Proefwerk kerst', max: 50, date: '2026-12-15', part: 'pw', createdAt: '' },
+      { id: 'e', name: 'Toets mei', max: 20, date: '2027-05-10', createdAt: '' },
+      { id: 'f', name: 'Toets jan', max: 10, date: '2026-12-01', term: 3, createdAt: '' },
+    ],
+    scores: { a: { s1: 5 }, b: { s1: 10 }, c: { s1: 40 }, e: { s1: 10 }, f: { s1: 2 } },
+  });
+  const g = d.gradebooks[0];
+  assert.deepEqual(g.evaluations.map((e) => termOf(e)), [1, 2, 1, 3, 3], 'trimester volgens datum of vast');
+  assert.equal(partResult(g, 's1', 'dw', 1).pct, 0.5);
+  assert.equal(partResult(g, 's1', 'pw', 1).pct, 0.8);
+  assert.equal(partResult(g, 's1', 'dw', 2).pct, 1);
+  assert.equal(partResult(g, 's1', 'dw', 3).pct, 12 / 30);
+  const sheets = await parseWorkbook(await exportWorkbook(d));
+  assert.deepEqual(sheets[0].evaluations.map((e) => `${e.term}${e.part}`), ['1dw', '1pw', '2dw', '3dw', '3dw']);
+  const back = emptyData();
+  applyImport(back, sheets, 'merge');
+  const g2 = back.gradebooks[0];
+  const s1 = back.classes[0].students[0].id;
+  assert.equal(g2.evaluations.length, 5, '"Toets jan" in T2 en T3 blijven apart');
+  for (const t of [1, 2, 3] as const) for (const p of ['dw', 'pw'] as const)
+    assert.equal(partResult(g2, s1, p, t).pct, partResult(g, 's1', p, t).pct, `T${t} ${p}`);
+  setSelectedTerm(2);
+  assert.equal(evalsOf(g, 'dw').length, 1, 'standaard het gekozen trimester');
+  setSelectedTerm(1);
+  console.log('Trimesters: geslaagd.');
+}

@@ -46,6 +46,8 @@ export interface Evaluation {
   type?: string; // toets, taak, permanente evaluatie ...
   /** onderdeel: dagelijks werk (standaard) of proefwerk; die worden apart berekend */
   part?: Part;
+  /** vast trimester; zonder waarde volgt het trimester uit de datum */
+  term?: Term;
   note?: string;
   createdAt: string;
 }
@@ -60,10 +62,19 @@ export interface Gradebook {
   createdAt: string;
 }
 
+export type Term = 1 | 2 | 3;
+
+/** Grenzen van de trimesters: de eerste dag van de kerstvakantie en van de paasvakantie (jjjj-mm-dd). */
+export interface TermSettings {
+  christmas: string;
+  easter: string;
+}
+
 export interface AppData {
   version: 1;
   classes: SchoolClass[];
   gradebooks: Gradebook[];
+  settings?: { terms?: TermSettings };
   updatedAt: string;
 }
 

@@ -405,3 +405,15 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-r
 table.list tr.group-row td { background: var(--surface-2); }
 .gb-line.sub { padding-top: 0; }
 .gb-line.sub .gb-name { padding-left: 10px; font-size: 13px; }
+
+/* ---------- trimesterkeuze ---------- */
+.term-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 10px; border-radius: var(--radius-s); background: rgba(255, 255, 255, 0.08); }
+.term-label { font-size: 13px; opacity: 0.85; }
+.term-buttons { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.25); }
+.term-buttons button { position: relative; border: 0; background: transparent; color: var(--board-ink); padding: 4px 12px; cursor: pointer; font-weight: 700; font-variant-numeric: tabular-nums; }
+.term-buttons button + button { border-left: 1px solid rgba(255, 255, 255, 0.25); }
+.term-buttons button.on { background: var(--board-ink); color: var(--board); }
+.term-buttons .now-dot { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: #7fe0b5; }
+.term-switch.compact { background: none; padding: 0; }
+.term-switch.compact .term-buttons button { padding: 3px 8px; font-size: 13px; }
+.term-chip { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--board-soft); color: var(--board); vertical-align: middle; margin-left: 10px; font-family: var(--font-ui); letter-spacing: 0; }

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Icon, Pct, Progress, go, useData } from '../components/ui.tsx';
+import { Icon, Pct, Progress, go, useData, useTerm } from '../components/ui.tsx';
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import { activeStudents, evalStats, fmtDate, fmtNum, normName, sortClasses } from '../lib/calc.ts';
 import { EVALUATION_TYPES, PART_LABEL, type Part } from '../lib/types.ts';
+import { TERMS, setSelectedTerm, termOf } from '../lib/terms.ts';
 
 type SortKey = 'date' | 'class' | 'name' | 'avg' | 'filled';
 
@@ -13,6 +14,8 @@ export function EvaluationsPage() {
   const [subject, setSubject] = useState('');
   const [type, setType] = useState('');
   const [part, setPart] = useState<'' | Part>('');
+  const globalTerm = useTerm();
+  const [allTerms, setAllTerms] = useState(false);
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>('date');
   const [asc, setAsc] = useState(false);
@@ -35,6 +38,7 @@ export function EvaluationsPage() {
     .filter((r) => !subject || r.gb.subject === subject)
     .filter((r) => !type || (r.ev.type ?? '') === type)
     .filter((r) => !part || (r.ev.part === 'pw' ? 'pw' : 'dw') === part)
+    .filter((r) => allTerms || termOf(r.ev) === globalTerm)
     .filter((r) => !onlyOpen || r.filled < 1)
     .filter((r) => !q || normName(`${r.ev.name} ${r.cls?.name} ${r.gb.subject}`).includes(normName(q)));
 
@@ -91,6 +95,21 @@ export function EvaluationsPage() {
           <option value="">Alle vakken</option>
           {subjects.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <select
+          className="input"
+          value={allTerms ? 'alle' : String(globalTerm)}
+          onChange={(e) => {
+            if (e.target.value === 'alle') setAllTerms(true);
+            else {
+              setAllTerms(false);
+              setSelectedTerm(Number(e.target.value) as 1 | 2 | 3);
+            }
+          }}
+          aria-label="Trimester"
+        >
+          {TERMS.map((t) => <option key={t} value={t}>Trimester {t}</option>)}
+          <option value="alle">Alle trimesters</option>
+        </select>
         <select className="input" value={part} onChange={(e) => setPart(e.target.value as '' | Part)} aria-label="Onderdeel">
           <option value="">Alle onderdelen</option>
           <option value="dw">{PART_LABEL.dw}</option>
@@ -116,6 +135,7 @@ export function EvaluationsPage() {
               <thead>
                 <tr>
                   {th('date', 'Datum')}
+                  <th>Tri.</th>
                   {th('class', 'Klas · vak')}
                   {th('name', 'Evaluatie')}
                   <th className="r">Max</th>
@@ -128,6 +148,7 @@ export function EvaluationsPage() {
                 {filtered.map(({ gb, cls, ev, s, filled }) => (
                   <tr key={ev.id} className="clickable" onClick={() => go(`puntenboek/${gb.id}/${ev.id}`)}>
                     <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{ev.date ? fmtDate(ev.date) : <span className="faint">geen datum</span>}</td>
+                    <td className="small muted num">T{termOf(ev)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}><strong>{cls?.name}</strong> <span className="muted">{gb.subject}</span></td>
                     <td>
                       <a href={`#/puntenboek/${gb.id}/${ev.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--ink)' }}>{ev.name}</a>

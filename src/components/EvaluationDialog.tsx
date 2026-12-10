@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dialog, today, useData } from './ui.tsx';
-import { EVALUATION_TYPES, PART_LABEL, type Evaluation, type Part } from '../lib/types.ts';
+import { EVALUATION_TYPES, PART_LABEL, type Evaluation, type Part, type Term } from '../lib/types.ts';
+import { TERMS, selectedTerm, setSelectedTerm, termOfDate } from '../lib/terms.ts';
 import { addEvaluation, deleteEvaluation, updateEvaluation } from '../lib/store.ts';
 import { gradebookLabel, sortClasses } from '../lib/calc.ts';
 
@@ -22,6 +23,11 @@ export function EvaluationDialog(props: {
   const [part, setPart] = useState<Part>(ev?.part === 'pw' ? 'pw' : ev ? 'dw' : props.defaultPart ?? 'dw');
   const [type, setType] = useState(ev?.type ?? (part === 'pw' ? 'Proefwerk' : 'Toets'));
   const [note, setNote] = useState(ev?.note ?? '');
+  // trimester: '' = automatisch volgens de datum. Nieuwe evaluatie in een ander trimester dan vandaag: vast op het gekozen trimester.
+  const [termSel, setTermSel] = useState<'' | Term>(
+    ev ? ev.term ?? '' : termOfDate(today()) !== selectedTerm() ? selectedTerm() : '',
+  );
+  const effectiveTerm: Term = termSel || termOfDate(date || today());
   const [confirmDel, setConfirmDel] = useState(false);
 
   const maxNum = Number(max.replace(',', '.'));
@@ -33,7 +39,8 @@ export function EvaluationDialog(props: {
 
   const save = () => {
     if (!valid) return;
-    const patch = { name: name.trim(), max: maxNum, date: date || undefined, type, part, note: note.trim() || undefined };
+    const patch = { name: name.trim(), max: maxNum, date: date || undefined, type, part, term: termSel || undefined, note: note.trim() || undefined };
+    setSelectedTerm(effectiveTerm); // de evaluatie blijft zichtbaar na het opslaan
     if (ev) {
       updateEvaluation(gbId, ev.id, patch);
       props.onSaved?.(gbId, ev.id);
@@ -142,6 +149,15 @@ export function EvaluationDialog(props: {
             </select>
           </label>
         </div>
+        <label className="field">
+          <span>Trimester</span>
+          <select className="input" value={termSel} onChange={(e) => setTermSel((Number(e.target.value) || '') as '' | Term)}>
+            <option value="">Automatisch volgens de datum (nu trimester {termOfDate(date || today())})</option>
+            {TERMS.map((t) => (
+              <option key={t} value={t}>Trimester {t}</option>
+            ))}
+          </select>
+        </label>
         <label className="field">
           <span>Notitie (optioneel)</span>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="bv. leerstof hoofdstuk 3" />

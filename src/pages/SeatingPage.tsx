@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Confirm, Icon, toast, today, useData } from '../components/ui.tsx';
+import { Confirm, Icon, toast, today, useData, useTerm } from '../components/ui.tsx';
 import { evalsOf, fmtDate, fmtPct, partResult, pctTone } from '../lib/calc.ts';
 import {
   MAX_DESKS, createPlan, presentStudents, reorderPlan, reseatAll, reseatStudent, unseatStudent, lastUsedRow, moveStudent, normalizePlan, orderInPlan, reflowPlan, seatKey, seatableStudents, seatsPerDesk,
@@ -131,6 +131,7 @@ type Overlay = '' | string; // '' = niets, anders puntenboek-id
 
 function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
   const data = useData();
+  const term = useTerm();
   const students = useMemo(() => new Map(cls.students.map((s) => [s.id, s])), [cls.students]);
   const gbs = data.gradebooks.filter((g) => g.classId === cls.id).sort((a, b) => a.subject.localeCompare(b.subject, 'nl'));
   const [selected, setSelected] = useState<string | null>(null);
@@ -300,8 +301,8 @@ function Plan({ cls, plan }: { cls: SchoolClass; plan: SeatingPlan }) {
           <select className="input" value={overlay} onChange={(e) => setOverlay(e.target.value)}>
             <option value="">niets</option>
             {gbs.flatMap((g) => [
-              <option key={g.id} value={g.id}>{g.subject} – dagelijks werk</option>,
-              ...(evalsOf(g, 'pw').length ? [<option key={g.id + ':pw'} value={g.id + ':pw'}>{g.subject} – proefwerken</option>] : []),
+              <option key={g.id} value={g.id}>{g.subject} – dagelijks werk T{term}</option>,
+              ...(evalsOf(g, 'pw').length ? [<option key={g.id + ':pw'} value={g.id + ':pw'}>{g.subject} – proefwerken T{term}</option>] : []),
             ])}
           </select>
         </label>

@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Icon, Pct, Progress, Strip, useData } from '../components/ui.tsx';
+import { Icon, Pct, Progress, Strip, useData, TermChip, useTerm } from '../components/ui.tsx';
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import { NewClassDialog } from './ClassPage.tsx';
 import { PARTS, PART_SHORT } from '../lib/types.ts';
 import {
-  activeStudents, evalStats, fmtDate, fmtPct, gradebookStats, sortClasses, studentResult, evalsOf, partResult,
+  activeStudents, evalStats, fmtDate, fmtPct, gradebookStats, sortClasses, evalsOf, partResult, evalsInTerm,
 } from '../lib/calc.ts';
 
 export function OverviewPage() {
   const data = useData();
+  useTerm();
   const [newEval, setNewEval] = useState(false);
   const [newClass, setNewClass] = useState(false);
   const classes = sortClasses(data.classes);
@@ -39,13 +40,13 @@ export function OverviewPage() {
   }
 
   const studentsTotal = classes.reduce((n, c) => n + activeStudents(c).length, 0);
-  const evCount = data.gradebooks.reduce((n, g) => n + g.evaluations.length, 0);
+  const evCount = data.gradebooks.reduce((n, g) => n + evalsInTerm(g).length, 0);
   let missing = 0;
   const recent: { gbId: string; classId: string; className: string; subject: string; evId: string; name: string; date?: string; createdAt: string; filled: number; avg: number | null }[] = [];
   for (const gb of data.gradebooks) {
     const cls = data.classes.find((c) => c.id === gb.classId);
     const sts = activeStudents(cls);
-    for (const ev of gb.evaluations) {
+    for (const ev of evalsInTerm(gb)) {
       const s = evalStats(gb, ev, sts);
       missing += s.missing;
       recent.push({
@@ -75,7 +76,7 @@ export function OverviewPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Overzicht</h1>
+        <h1>Overzicht <TermChip /></h1>
         <div className="actions">
           <button className="btn primary" onClick={() => setNewEval(true)} disabled={!data.gradebooks.length}>
             <Icon name="plus" /> Nieuwe evaluatie

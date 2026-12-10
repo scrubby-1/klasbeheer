@@ -1,4 +1,5 @@
-import type { AppData, Evaluation, Gradebook, Part, SchoolClass, Score, Student } from './types.ts';
+import type { AppData, Evaluation, Gradebook, Part, SchoolClass, Score, Student, Term } from './types.ts';
+import { selectedTerm, termOf, termSettings } from './terms.ts';
 
 export function isNum(s: Score | undefined): s is number {
   return typeof s === 'number' && Number.isFinite(s);
@@ -23,9 +24,18 @@ export interface Result {
  */
 export const partOf = (ev: Evaluation): Part => (ev.part === 'pw' ? 'pw' : 'dw');
 
-/** Evaluaties van één onderdeel (dagelijks werk of proefwerken), in hun volgorde. */
-export function evalsOf(gb: Gradebook, part: Part): Evaluation[] {
-  return gb.evaluations.filter((e) => partOf(e) === part);
+/** Evaluaties van één trimester (standaard het gekozen trimester), alle onderdelen. */
+export function evalsInTerm(gb: Gradebook, term: Term = selectedTerm()): Evaluation[] {
+  const s = termSettings();
+  return gb.evaluations.filter((e) => termOf(e, s) === term);
+}
+
+/**
+ * Evaluaties van één onderdeel (dagelijks werk of proefwerken) binnen één trimester, in hun volgorde.
+ * Elk trimester is een apart geheel: zonder term wordt het gekozen trimester gebruikt.
+ */
+export function evalsOf(gb: Gradebook, part: Part, term: Term = selectedTerm()): Evaluation[] {
+  return evalsInTerm(gb, term).filter((e) => partOf(e) === part);
 }
 
 /**
@@ -102,7 +112,7 @@ export function gradebookStats(gb: Gradebook, cls: SchoolClass | undefined, part
   const pcts = students.map((student) => ({ student, pct: partResult(gb, student.id, part).pct }));
   const vals = pcts.map((p) => p.pct).filter((p): p is number => p !== null);
   let missingCells = 0;
-  for (const ev of gb.evaluations) for (const st of students) {
+  for (const ev of evalsInTerm(gb)) for (const st of students) {
     const s = getScore(gb, ev.id, st.id);
     if (s === null || s === '') missingCells++;
   }
@@ -179,6 +189,6 @@ export function gradebookLabel(data: AppData, gb: Gradebook): string {
   return `${c?.name ?? '?'} · ${gb.subject}`;
 }
 
-export function partResult(gb: Gradebook, studentId: string, part: Part): Result {
-  return studentResult(gb, studentId, evalsOf(gb, part));
+export function partResult(gb: Gradebook, studentId: string, part: Part, term: Term = selectedTerm()): Result {
+  return studentResult(gb, studentId, evalsOf(gb, part, term));
 }

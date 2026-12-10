@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Pct, useData } from '../components/ui.tsx';
-import { evalsOf, fmtDate, fmtNum, fmtScore, getScore, isNum, partResult, sortStudents } from '../lib/calc.ts';
+import { Pct, useData, TermChip, useTerm } from '../components/ui.tsx';
+import { evalsOf, fmtDate, fmtNum, fmtScore, getScore, isNum, partResult, sortStudents, evalsInTerm } from '../lib/calc.ts';
 import { PARTS, PART_LABEL, PART_SHORT } from '../lib/types.ts';
 import { updateStudent } from '../lib/store.ts';
 
 export function StudentPage({ classId, studentId }: { classId: string; studentId: string }) {
   const data = useData();
+  useTerm();
   const cls = data.classes.find((c) => c.id === classId);
   const st = cls?.students.find((s) => s.id === studentId);
   const [note, setNote] = useState<string | null>(null);
@@ -31,7 +32,7 @@ export function StudentPage({ classId, studentId }: { classId: string; studentId
       <div className="page-head">
         <div>
           <div className="crumbs"><a href={`#/klas/${cls.id}`}>{cls.name}</a></div>
-          <h1>{st.name}</h1>
+          <h1>{st.name} <TermChip /></h1>
           {st.archived && <p className="muted" style={{ marginTop: 6 }}>Gearchiveerd: telt niet mee in de puntenboeken.</p>}
         </div>
         <div className="actions">
@@ -56,7 +57,7 @@ export function StudentPage({ classId, studentId }: { classId: string; studentId
                 ))}
               </span>
             </div>
-            {g.evaluations.length > 0 && (
+            {evalsInTerm(g).length > 0 && (
               <div className="table-wrap">
                 <table className="list">
                   <thead>

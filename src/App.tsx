@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Icon, ToastHost, useData, useRoute } from './components/ui.tsx';
+import { Icon, ToastHost, useData, useRoute, useTerm } from './components/ui.tsx';
+import { TERMS, currentTermByDate, setSelectedTerm } from './lib/terms.ts';
+import type { Term } from './lib/types.ts';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { EvaluationsPage } from './pages/EvaluationsPage.tsx';
 import { ClassPage, NewClassDialog } from './pages/ClassPage.tsx';
@@ -26,6 +28,7 @@ function Shell({ demo }: { demo: boolean }) {
   const route = useRoute();
   const data = useData();
   const sync = useAuth();
+  const term = useTerm();
   const [menu, setMenu] = useState(false);
   const [newClass, setNewClass] = useState(false);
 
@@ -83,6 +86,7 @@ function Shell({ demo }: { demo: boolean }) {
       <header className="topbar">
         <button onClick={() => setMenu(true)} aria-label="Menu openen"><Icon name="menu" size={22} /></button>
         <strong style={{ fontFamily: 'var(--font-head)' }}>Klasbeheer</strong>
+        <span style={{ marginLeft: 'auto' }}><TermSwitch term={term} compact /></span>
       </header>
       <aside className={`sidebar${menu ? ' open' : ''}`} onClick={(e) => e.target === e.currentTarget && setMenu(false)}>
         <a className="brand" href="#/">
@@ -91,6 +95,7 @@ function Shell({ demo }: { demo: boolean }) {
           </span>
           <span className="brand-name">Klasbeheer</span>
         </a>
+        <TermSwitch term={term} />
         <nav className="nav" aria-label="Hoofdmenu">
           <a href="#/" className={isActive('')}>Overzicht</a>
           <a href="#/evaluaties" className={isActive('evaluaties')}>Evaluaties</a>
@@ -157,6 +162,31 @@ function Shell({ demo }: { demo: boolean }) {
       </main>
       {newClass && <NewClassDialog onClose={() => setNewClass(false)} />}
       <ToastHost />
+    </div>
+  );
+}
+
+/** Keuze van het trimester; alle resultaten in de app gelden voor het gekozen trimester. */
+function TermSwitch({ term, compact = false }: { term: Term; compact?: boolean }) {
+  const now = currentTermByDate();
+  return (
+    <div className={`term-switch${compact ? ' compact' : ''}`} role="radiogroup" aria-label="Trimester">
+      {!compact && <span className="term-label">Trimester</span>}
+      <div className="term-buttons">
+        {TERMS.map((t) => (
+          <button
+            key={t}
+            role="radio"
+            aria-checked={term === t}
+            className={term === t ? 'on' : ''}
+            onClick={() => setSelectedTerm(t)}
+            title={`Trimester ${t}${t === now ? ' (nu)' : ''}`}
+          >
+            {compact ? `T${t}` : t}
+            {t === now && !compact && <span className="now-dot" aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

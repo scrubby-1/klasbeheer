@@ -14,6 +14,11 @@ Je kan je bestaande Excel-puntenboek importeren: elk tabblad wordt een klas met 
 - **De regel voor het percentage** is dezelfde als in het Excel-puntenboek: enkel de evaluaties die je invult, tellen mee.
   - Laat een vak leeg of typ een code (bv. `A` = afwezig, `Z` = ziek) als een leerling niet deelnam.
   - Een `0` telt wel mee.
+- **Trimesters**: alle punten, zowel van dagelijks werk als van proefwerken, worden per trimester apart berekend.
+  - Trimester 1 loopt tot de kerstvakantie, trimester 2 tot de paasvakantie, trimester 3 tot de zomervakantie.
+  - Welk trimester bij een evaluatie hoort, volgt uit de datum. Je kan het ook vast kiezen.
+  - Links bovenaan kies je het trimester dat je bekijkt.
+  - De data van de vakanties stel je in bij **Gegevens → Trimesters**. Standaard: kerstvakantie vanaf 21/12/2026, paasvakantie vanaf 29/03/2027.
 - **Dagelijks werk en proefwerken**: elk puntenboek heeft twee onderdelen.
   - Proefwerken krijgen hun eigen percentage en tellen nooit mee voor het dagelijks werk (permanente evaluatie).
   - Bij een nieuwe evaluatie kies je het onderdeel.

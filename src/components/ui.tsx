@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getData, subscribe } from '../lib/store.ts';
+import { selectedTerm, subscribeTerm } from '../lib/terms.ts';
 import { fmtPct, pctTone } from '../lib/calc.ts';
 import type { Student } from '../lib/types.ts';
+
+export function useTerm() {
+  return useSyncExternalStore(subscribeTerm, selectedTerm, selectedTerm);
+}
 
 export function useData() {
   return useSyncExternalStore(subscribe, getData, getData);
@@ -202,4 +207,10 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths | string; s
       <path d={paths[name] ?? ''} />
     </svg>
   );
+}
+
+/** Klein label met het gekozen trimester, naast een titel. */
+export function TermChip() {
+  const t = useTerm();
+  return <span className="term-chip">Trimester {t}</span>;
 }

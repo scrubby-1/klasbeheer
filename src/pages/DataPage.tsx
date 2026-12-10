@@ -2,7 +2,9 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import { Confirm, Icon, download, toast, useData } from '../components/ui.tsx';
 import { exportWorkbook } from '../lib/exporter.ts';
 import { makeDemoData } from '../lib/demo.ts';
-import { emptyData, isValidData, replaceAll, undo } from '../lib/store.ts';
+import { emptyData, isValidData, replaceAll, setTermSettings, undo } from '../lib/store.ts';
+import { termSettings } from '../lib/terms.ts';
+import { fmtDate } from '../lib/calc.ts';
 import { getAuthState, getConflictBackup, setNewPassword, signOut, subscribeAuth, syncNow } from '../lib/sync.ts';
 
 export function useAuth() {
@@ -68,6 +70,8 @@ export function DataPage() {
           </div>
         </div>
       </section>
+
+      <TermSettingsPanel />
 
       {auth.phase === 'demo' ? (
         <section className="panel">
@@ -209,6 +213,50 @@ function AccountPanel() {
           </div>
           {msg && <div className={`note ${msg.ok ? '' : 'bad'}`}>{msg.text}</div>}
         </form>
+      </div>
+    </section>
+  );
+}
+
+function TermSettingsPanel() {
+  useData();
+  const cur = termSettings();
+  const [christmas, setChristmas] = useState(cur.christmas);
+  const [easter, setEaster] = useState(cur.easter);
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(christmas) && /^\d{4}-\d{2}-\d{2}$/.test(easter) && christmas < easter;
+  const changed = christmas !== cur.christmas || easter !== cur.easter;
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Trimesters</h2></div>
+      <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <p className="muted">
+          Elke evaluatie hoort bij een trimester volgens haar datum: trimester 1 tot de kerstvakantie, trimester 2 tot de paasvakantie,
+          trimester 3 tot de zomervakantie. Elk trimester wordt apart berekend. Bij een evaluatie kan je het trimester ook vast kiezen.
+        </p>
+        <div className="row">
+          <label className="field">
+            <span>Eerste dag van de kerstvakantie</span>
+            <input className="input" type="date" value={christmas} onChange={(e) => setChristmas(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Eerste dag van de paasvakantie</span>
+            <input className="input" type="date" value={easter} onChange={(e) => setEaster(e.target.value)} />
+          </label>
+          <button
+            className="btn"
+            disabled={!valid || !changed}
+            onClick={() => {
+              setTermSettings({ christmas, easter });
+              toast('Trimesters aangepast');
+            }}
+          >
+            Opslaan
+          </button>
+        </div>
+        <p className="small muted">
+          Nu: trimester 1 tot {fmtDate(cur.christmas)}, trimester 2 van dan tot {fmtDate(cur.easter)}, trimester 3 daarna.
+          {!valid && ' De paasvakantie moet na de kerstvakantie vallen.'}
+        </p>
       </div>
     </section>
   );

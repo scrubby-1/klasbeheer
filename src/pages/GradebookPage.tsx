@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Confirm, Dialog, Icon, Pct, download, go, toast, useData } from '../components/ui.tsx';
+import { Confirm, Dialog, Icon, Pct, download, go, toast, useData, TermChip, useTerm } from '../components/ui.tsx';
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import {
   activeStudents, evalStats, fmtDate, fmtNum, fmtPct, fmtScore, getScore, isNum, parseScoreInput, sortStudents, studentResult,
@@ -19,6 +19,7 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
   const [editing, setEditing] = useState<Evaluation | 'new' | null>(null);
   const [rename, setRename] = useState(false);
   const [del, setDel] = useState(false);
+  const term = useTerm();
   const focusPart = focusEval ? gb?.evaluations.find((e) => e.id === focusEval) : undefined;
   const [part, setPart] = useState<Part>(focusPart ? partOf(focusPart) : 'dw');
   useEffect(() => {
@@ -37,7 +38,7 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
     if (sort === 'pct')
       return [...list].sort((a, b) => (studentResult(g, a.id, evalsOf(g, part)).pct ?? 2) - (studentResult(g, b.id, evalsOf(g, part)).pct ?? 2));
     return list;
-  }, [cls, sort, id, part]);
+  }, [cls, sort, id, part, term]);
 
   useEffect(() => {
     if (!focusEval) return;
@@ -70,7 +71,7 @@ export function GradebookPage({ id, focusEval }: { id: string; focusEval?: strin
             <a href={`#/klas/${cls.id}`}>{cls.name}</a>
           </div>
           <h1>
-            {cls.name} · {gb.subject}
+            {cls.name} · {gb.subject} <TermChip />
           </h1>
         </div>
         <div className="actions">
