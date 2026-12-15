@@ -73,6 +73,31 @@ function removeEverywhere(k: string) {
   writeJson(store(false), k, null);
 }
 
+/*
+ * Verkeer naar Supabase loopt bij voorkeur via de eigen site (/sb/... wordt door Vercel doorgestuurd,
+ * zie vercel.json). Zo werkt de app ook op netwerken die supabase.co blokkeren, zoals sommige schoolnetwerken.
+ * Lukt dat niet (bv. lokaal of zonder doorsturing), dan rechtstreeks naar Supabase.
+ */
+const PROXY_PATH = '/sb';
+let preferDirect = typeof location === 'undefined' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+
+async function sbFetch(path: string, init: RequestInit): Promise<Response> {
+  const cfg = getConfig();
+  if (!cfg) throw new Error('De app is nog niet gekoppeld aan Supabase.');
+  if (!preferDirect) {
+    try {
+      const res = await fetch(`${location.origin}${PROXY_PATH}${path}`, init);
+      // geen doorsturing ingesteld: Vercel antwoordt dan met een eigen 404-pagina (HTML)
+      const html = (res.headers.get('content-type') ?? '').includes('text/html');
+      if (!(res.status === 404 && html)) return res;
+      preferDirect = true;
+    } catch {
+      // netwerkfout via de site: rechtstreeks proberen
+    }
+  }
+  return fetch(`${cfg.url}${path}`, init);
+}
+
 export function getConfig(): Config | null {
   const url = typeof __SUPABASE_URL__ !== 'undefined' ? __SUPABASE_URL__ : '';
   const key = typeof __SUPABASE_ANON_KEY__ !== 'undefined' ? __SUPABASE_ANON_KEY__ : '';
@@ -123,7 +148,7 @@ async function authCall(method: string, path: string, body?: unknown, accessToke
   if (!cfg) throw new Error('De app is nog niet gekoppeld aan Supabase.');
   let res: Response;
   try {
-    res = await fetch(`${cfg.url}/auth/v1/${path}`, {
+    res = await sbFetch(`/auth/v1/${path}`, {
       method,
       headers: {
         apikey: cfg.anonKey,
@@ -177,7 +202,7 @@ async function rest(method: string, query: string, body?: unknown, prefer?: stri
   const cfg = getConfig()!;
   let res: Response;
   try {
-    res = await fetch(`${cfg.url}/rest/v1/klasbeheer_data${query}`, {
+    res = await sbFetch(`/rest/v1/klasbeheer_data${query}`, {
       method,
       headers: {
         apikey: cfg.anonKey,
@@ -294,7 +319,7 @@ export function cancelRecovery() {
 async function checkAccess(): Promise<'ja' | 'nee' | 'onbekend'> {
   const cfg = getConfig()!;
   try {
-    const res = await fetch(`${cfg.url}/rest/v1/rpc/klasbeheer_heeft_toegang`, {
+    const res = await sbFetch(`/rest/v1/rpc/klasbeheer_heeft_toegang`, {
       method: 'POST',
       headers: { apikey: cfg.anonKey, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
       body: '{}',
