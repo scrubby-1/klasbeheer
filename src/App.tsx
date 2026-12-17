@@ -8,6 +8,7 @@ import { ClassPage, NewClassDialog } from './pages/ClassPage.tsx';
 import { GradebookPage } from './pages/GradebookPage.tsx';
 import { StudentPage } from './pages/StudentPage.tsx';
 import { SeatingPage } from './pages/SeatingPage.tsx';
+import { ReportPage } from './pages/ReportPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
 import { DataPage, useAuth } from './pages/DataPage.tsx';
 import { LoadingPage, LoginPage, NewPasswordPage, NotConfiguredPage } from './pages/LoginPage.tsx';
@@ -57,7 +58,7 @@ function Shell({ demo }: { demo: boolean }) {
       content = <EvaluationsPage />;
       break;
     case 'klas':
-      content = b === 'plan' ? <SeatingPage key={a} id={a} /> : <ClassPage id={a} />;
+      content = b === 'plan' ? <SeatingPage key={a} id={a} /> : b === 'rapport' ? <ReportPage key={a} id={a} /> : <ClassPage id={a} />;
       break;
     case 'puntenboek':
       content = <GradebookPage key={a} id={a} focusEval={b} />;
@@ -115,6 +116,7 @@ function Shell({ demo }: { demo: boolean }) {
                 {currentClass === c.id && (
                   <div className="sub">
                     <a href={`#/klas/${c.id}/plan`} className={isActive(`klas/${c.id}/plan`)}>Klasplan</a>
+                    <a href={`#/klas/${c.id}/rapport`} className={isActive(`klas/${c.id}/rapport`)}>Rapport</a>
                     {gbs.map((g) => (
                       <a key={g.id} href={`#/puntenboek/${g.id}`} className={page === 'puntenboek' && a === g.id ? 'active' : ''}>
                         {g.subject}

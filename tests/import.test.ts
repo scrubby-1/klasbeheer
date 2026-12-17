@@ -139,3 +139,25 @@ console.log('\nAlle controles geslaagd.');
   setSelectedTerm(1);
   console.log('Trimesters: geslaagd.');
 }
+
+// Rapportcommentaar: houdt rekening met dagelijks werk, proefwerken en titularis
+{
+  const { generateComment } = await import('../src/lib/comments.ts');
+  const st = { id: 's1', name: 'Peeters An', nr: 1 };
+  const g = {
+    id: 'g1', classId: 'c', subject: 'Excel', createdAt: '',
+    evaluations: [
+      { id: 'a', name: 'Toets 1', max: 20, date: '2026-10-01', createdAt: '' },
+      { id: 'b', name: 'Proefwerk', max: 50, date: '2026-12-10', part: 'pw' as const, createdAt: '' },
+    ],
+    scores: { a: { s1: 17 }, b: { s1: 20 } },
+  };
+  const vak = generateComment({ student: st, term: 1, gradebooks: [g], source: 'g1' });
+  assert.ok(/\bAn\b/.test(vak), 'voornaam gebruikt: ' + vak);
+  assert.ok(/proefwerk/i.test(vak) && vak.includes('40%'), 'proefwerk onvoldoende vermeld: ' + vak);
+  const tit = generateComment({ student: st, term: 1, gradebooks: [g], source: 'titularis' });
+  assert.ok(tit.length > vak.length, 'titularis is uitgebreider');
+  assert.ok(/kerstvakantie/.test(tit));
+  assert.equal(generateComment({ student: st, term: 1, gradebooks: [g], source: 'g1' }), vak, 'zelfde invoer, zelfde tekst');
+  console.log('Rapportcommentaar: geslaagd.');
+}

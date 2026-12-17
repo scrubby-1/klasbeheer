@@ -1,4 +1,4 @@
-import type { AppData, Evaluation, Gradebook, SchoolClass, Score, SeatingPlan, Student, TermSettings } from './types.ts';
+import type { AppData, Evaluation, Gradebook, ReportComment, SchoolClass, Score, SeatingPlan, Student, TermSettings } from './types.ts';
 import { normalizePlan } from './seating.ts';
 import { setTermSettingsProvider, termOf, termSettings } from './terms.ts';
 
@@ -313,5 +313,29 @@ export function setScore(gbId: string, evId: string, studentId: string, score: S
 export function setTermSettings(terms: TermSettings) {
   update((d) => {
     d.settings = { ...(d.settings ?? {}), terms };
+  });
+}
+
+/** Klas waarvan je klastitularis bent (één klas; null = geen). */
+export function setTitularisClass(classId: string | null) {
+  update((d) => {
+    d.settings = { ...(d.settings ?? {}) };
+    if (classId) d.settings.titularisClassId = classId;
+    else delete d.settings.titularisClassId;
+  });
+}
+
+/** Rapportcommentaar opslaan voor één of meer leerlingen (text '' = wissen). */
+export function setReportComments(classId: string, key: string, entries: { studentId: string; text: string; edited: boolean }[]) {
+  if (!entries.length) return;
+  update((d) => {
+    const c = d.classes.find((x) => x.id === classId);
+    if (!c) return;
+    c.reportComments ??= {};
+    const bucket: Record<string, ReportComment> = (c.reportComments[key] ??= {});
+    for (const e of entries) {
+      if (!e.text.trim()) delete bucket[e.studentId];
+      else bucket[e.studentId] = { text: e.text, edited: e.edited || undefined, updatedAt: now() };
+    }
   });
 }

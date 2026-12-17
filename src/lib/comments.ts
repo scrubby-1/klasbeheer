@@ -1,0 +1,210 @@
+// Rapportcommentaar opstellen op basis van de resultaten. Werkt volledig in de browser:
+// er gaan geen leerlinggegevens naar een externe dienst. Alle teksten zijn regels + sjablonen;
+// de leerkracht leest en past ze daarna aan.
+import { evalsOf, getScore, isNum, partResult } from './calc.ts';
+import { splitName } from './seating.ts';
+import type { Gradebook, Student, Term } from './types.ts';
+
+export interface CommentInput {
+  student: Student;
+  term: Term;
+  /** alle puntenboeken (vakken) van de klas */
+  gradebooks: Gradebook[];
+  /** gradebook-id voor vakcommentaar, of 'titularis' voor de klassenleraar */
+  source: string;
+  /** andere formulering bij "opnieuw" */
+  variant?: number;
+}
+
+const TERM_WORD: Record<Term, string> = { 1: 'eerste', 2: 'tweede', 3: 'derde' };
+
+type Band = 'top' | 'goed' | 'ruim' | 'net' | 'onv' | 'zwak';
+function band(p: number): Band {
+  if (p >= 0.85) return 'top';
+  if (p >= 0.7) return 'goed';
+  if (p >= 0.6) return 'ruim';
+  if (p >= 0.5) return 'net';
+  if (p >= 0.4) return 'onv';
+  return 'zwak';
+}
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+
+function list(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} en ${items[items.length - 1]}`;
+}
+
+interface SubjectFacts {
+  subject: string;
+  dw: number | null;
+  pw: number | null;
+  prevDw: number | null;
+  weakest: string[]; // evaluaties onder 50%, zwakste eerst
+  absent: number; // codes zoals A of Z
+}
+
+function facts(gb: Gradebook, st: Student, term: Term): SubjectFacts {
+  const dwEvals = evalsOf(gb, 'dw', term);
+  const all = [...dwEvals, ...evalsOf(gb, 'pw', term)];
+  const weak: { name: string; p: number }[] = [];
+  let absent = 0;
+  for (const ev of all) {
+    const s = getScore(gb, ev.id, st.id);
+    // zwakke punten enkel uit het dagelijks werk: het proefwerk krijgt een eigen zin
+    if (isNum(s) && ev.max > 0 && s / ev.max < 0.5) {
+      if (ev.part !== 'pw') weak.push({ name: ev.name, p: s / ev.max });
+    }
+    else if (typeof s === 'string' && s.trim()) absent++;
+  }
+  weak.sort((a, b) => a.p - b.p);
+  return {
+    subject: gb.subject,
+    dw: partResult(gb, st.id, 'dw', term).pct,
+    pw: partResult(gb, st.id, 'pw', term).pct,
+    prevDw: term > 1 ? partResult(gb, st.id, 'dw', (term - 1) as Term).pct : null,
+    weakest: weak.slice(0, 2).map((w) => w.name),
+    absent,
+  };
+}
+
+/** Kies een formulering; zelfde leerling + variant = zelfde tekst. */
+function picker(seed: string) {
+  let n = 0;
+  return <T,>(options: T[]): T => options[hash(`${seed}#${n++}`) % options.length];
+}
+
+/* ---------------- vakcommentaar (kort) ---------------- */
+
+function subjectComment(f: SubjectFacts, name: string, pick: ReturnType<typeof picker>): string {
+  const v = f.subject;
+  const out: string[] = [];
+  const main = f.dw ?? f.pw;
+  if (main === null) return `${name}, voor ${v} zijn er dit trimester nog geen resultaten.`;
+
+  if (f.dw !== null) {
+    const b = band(f.dw);
+    out.push(
+      pick(
+        {
+          top: [`${name}, je behaalde uitstekende resultaten voor ${v}.`, `Knap werk, ${name}! Je dagelijks werk voor ${v} is uitstekend.`],
+          goed: [`${name}, je werkt goed voor ${v} en dat zie je aan je resultaten.`, `${name}, je dagelijks werk voor ${v} is goed.`],
+          ruim: [`${name}, je resultaten voor ${v} zijn ruim voldoende.`, `${name}, je haalt voor ${v} een ruim voldoende resultaat.`],
+          net: [`${name}, je haalt voor ${v} net voldoende.`, `${name}, je resultaten voor ${v} zijn nipt voldoende.`],
+          onv: [`${name}, je resultaten voor ${v} zijn onvoldoende.`, `${name}, voor ${v} haal je dit trimester een onvoldoende.`],
+          zwak: [`${name}, je resultaten voor ${v} zijn ruim onvoldoende.`, `${name}, voor ${v} liep het dit trimester niet goed.`],
+        }[b],
+      ),
+    );
+  }
+
+  if (f.pw !== null) {
+    const diff = f.dw !== null ? f.pw - f.dw : 0;
+    if (f.dw === null) out.push(`Op het proefwerk behaalde je ${pct(f.pw)}.`);
+    if (f.pw < 0.5)
+      out.push(pick([`Het proefwerk (${pct(f.pw)}) was onvoldoende: herhaal de leerstof grondig en begin tijdig met studeren.`, `Je proefwerk was onvoldoende (${pct(f.pw)}); studeer de leerstof regelmatig in kleinere delen.`]));
+    else if (f.dw !== null && diff <= -0.15)
+      out.push(pick([`Op het proefwerk lag je resultaat (${pct(f.pw)}) duidelijk lager dan in het dagelijks werk; plan je studie beter.`, `Je proefwerk (${pct(f.pw)}) bleef onder het niveau van je dagelijks werk: herhaal de leerstof tijdig.`]));
+    else if (f.dw !== null && diff >= 0.15)
+      out.push(pick([`Op het proefwerk deed je het zelfs beter (${pct(f.pw)}), goed zo!`, `Je proefwerk (${pct(f.pw)}) was nog sterker dan je dagelijks werk.`]));
+    else if (f.pw >= 0.7) out.push(pick([`Ook op het proefwerk toonde je dat je de leerstof beheerst.`, `Je proefwerk bevestigt dat je de leerstof goed kent.`]));
+    else if (f.dw !== null) out.push(`Je proefwerk ligt in de lijn van je dagelijks werk.`);
+  }
+
+  if (f.dw !== null && f.prevDw !== null) {
+    if (f.dw - f.prevDw >= 0.08) out.push(pick([`Je ging er duidelijk op vooruit tegenover het vorige trimester.`, `Mooi dat je vooruitgang boekt tegenover het vorige trimester.`]));
+    else if (f.prevDw - f.dw >= 0.08) out.push(pick([`Tegenover het vorige trimester ging je achteruit; probeer de draad snel weer op te pikken.`, `Je resultaten liggen lager dan in het vorige trimester, blijf alert.`]));
+  }
+
+  if (main >= 0.5 && f.weakest.length) out.push(`Let nog op bij ${list(f.weakest.map((w) => `'${w}'`))}.`);
+  if (main < 0.5) out.push(pick([`Stel gerust vragen in de les en maak je oefeningen consequent.`, `Werk regelmatig en vraag hulp wanneer iets niet duidelijk is.`]));
+  if (f.absent) out.push(`Je was afwezig bij ${f.absent === 1 ? 'één evaluatie' : `${f.absent} evaluaties`}; zorg dat je die leerstof zeker inhaalt.`);
+  return out.join(' ');
+}
+
+/* ---------------- commentaar klassenleraar (uitgebreider) ---------------- */
+
+function titularisComment(all: SubjectFacts[], name: string, term: Term, pick: ReturnType<typeof picker>): string {
+  const withData = all.filter((f) => f.dw !== null || f.pw !== null);
+  if (!withData.length) return `${name}, voor dit trimester zijn er nog geen resultaten.`;
+  const main = (f: SubjectFacts) => (f.dw ?? f.pw)!;
+  const avg = withData.reduce((a, f) => a + main(f), 0) / withData.length;
+  const b = band(avg);
+  const tw = TERM_WORD[term];
+  const out: string[] = [];
+
+  out.push(
+    pick(
+      {
+        top: [`${name}, je sluit het ${tw} trimester af met uitstekende resultaten.`, `Proficiat, ${name}! Je ${tw} trimester was uitstekend.`],
+        goed: [`${name}, je sluit het ${tw} trimester af met goede resultaten.`, `${name}, je kan terugkijken op een goed ${tw} trimester.`],
+        ruim: [`${name}, je sluit het ${tw} trimester af met ruim voldoende resultaten.`, `${name}, je ${tw} trimester verliep behoorlijk.`],
+        net: [`${name}, je sluit het ${tw} trimester nipt voldoende af.`, `${name}, je ${tw} trimester was net voldoende.`],
+        onv: [`${name}, je ${tw} trimester was onvoldoende.`, `${name}, het ${tw} trimester liep voor jou niet zoals gehoopt.`],
+        zwak: [`${name}, je ${tw} trimester was zorgwekkend zwak.`, `${name}, je resultaten van het ${tw} trimester zijn duidelijk onvoldoende.`],
+      }[b],
+    ),
+  );
+
+  const strong = withData.filter((f) => main(f) >= 0.7).map((f) => f.subject);
+  const weak = withData.filter((f) => main(f) < 0.5).map((f) => f.subject);
+  if (strong.length && strong.length < withData.length) out.push(`Vooral voor ${list(strong)} behaalde je mooie resultaten.`);
+  if (weak.length) {
+    const contrast = strong.length || b === 'top' || b === 'goed' || b === 'ruim' || b === 'net' ? ' echter' : '';
+    out.push(`Voor ${list(weak)} haalde je${contrast} onvoldoende; daar moet je de komende weken extra aandacht aan besteden.`);
+  }
+
+  const pws = withData.filter((f) => f.pw !== null);
+  if (pws.length) {
+    const pwAvg = pws.reduce((a, f) => a + f.pw!, 0) / pws.length;
+    const dwOf = pws.filter((f) => f.dw !== null);
+    const dwAvg = dwOf.length ? dwOf.reduce((a, f) => a + f.dw!, 0) / dwOf.length : null;
+    if (dwAvg !== null && pwAvg - dwAvg <= -0.12)
+      out.push(pick([`Tijdens de proefwerken zakten je resultaten duidelijk tegenover het dagelijks werk. Een goede studieplanning, met tijdig beginnen en regelmatig herhalen, kan hier het verschil maken.`, `Je proefwerken liggen lager dan je dagelijks werk: begin volgende keer vroeger met studeren en verdeel de leerstof over meerdere dagen.`]));
+    else if (pwAvg >= 0.7) out.push(pick([`Ook tijdens de proefwerken toonde je dat je de leerstof goed beheerst.`, `Je proefwerken bevestigen je goede werk tijdens het trimester.`]));
+    else if (pwAvg < 0.5) out.push(`De proefwerken waren onvoldoende; we bekijken samen hoe je je beter kan voorbereiden.`);
+    else out.push(`Je proefwerken liggen in de lijn van je dagelijks werk.`);
+  }
+
+  const prev = withData.filter((f) => f.dw !== null && f.prevDw !== null);
+  if (prev.length) {
+    const delta = prev.reduce((a, f) => a + (f.dw! - f.prevDw!), 0) / prev.length;
+    if (delta >= 0.06) out.push(`Fijn om te zien dat je vooruitgang boekt tegenover het vorige trimester.`);
+    else if (delta <= -0.06) out.push(`Je resultaten liggen lager dan in het vorige trimester; laat het niet verder wegzakken.`);
+  }
+
+  const absent = withData.reduce((a, f) => a + f.absent, 0);
+  if (absent >= 2) out.push(`Je miste ${absent} evaluaties door afwezigheid; maak die leerstof zeker in orde.`);
+
+  out.push(
+    pick(
+      b === 'top' || b === 'goed'
+        ? [`Blijf op dezelfde manier verder werken.`, `Ga zo door!`]
+        : b === 'ruim' || b === 'net'
+          ? [`Met wat meer regelmaat in je studiewerk kan je nog groeien.`, `Werk regelmatig en vraag hulp wanneer iets niet lukt, dan kan je nog groeien.`]
+          : [`Een goede studieplanning en tijdig vragen stellen zullen je helpen. Aarzel niet om hulp te vragen aan je leerkrachten of aan mij als klassenleraar.`, `Laten we samen bekijken hoe je dit kan bijsturen; je kan altijd bij mij terecht als klassenleraar.`],
+    ),
+  );
+  out.push({ 1: 'Geniet van een deugddoende kerstvakantie!', 2: 'Fijne paasvakantie!', 3: 'Een fijne zomervakantie gewenst!' }[term]);
+  return out.join(' ');
+}
+
+export function generateComment(input: CommentInput): string {
+  const name = splitName(input.student.name).first;
+  const pick = picker(`${input.student.id}|${input.term}|${input.source}|${input.variant ?? 0}`);
+  if (input.source === 'titularis') {
+    const all = [...input.gradebooks].sort((a, b) => a.subject.localeCompare(b.subject, 'nl')).map((g) => facts(g, input.student, input.term));
+    return titularisComment(all, name, input.term, pick);
+  }
+  const gb = input.gradebooks.find((g) => g.id === input.source);
+  if (!gb) return '';
+  return subjectComment(facts(gb, input.student, input.term), name, pick);
+}
+
+export const commentKey = (term: Term, source: string) => `${term}:${source}`;

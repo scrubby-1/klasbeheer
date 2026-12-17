@@ -17,6 +17,18 @@ export interface SchoolClass {
   createdAt: string;
   /** Vaste plaatsen in het lokaal (optioneel; wordt aangemaakt bij het eerste openen van het klasplan). */
   seating?: SeatingPlan;
+  /**
+   * Rapportcommentaar. Sleutel "trimester:bron", met bron = puntenboek-id (vakcommentaar) of "titularis"
+   * (commentaar van de klassenleraar); daarbinnen per leerling-id de tekst.
+   */
+  reportComments?: Record<string, Record<string, ReportComment>>;
+}
+
+export interface ReportComment {
+  text: string;
+  /** true zodra je de tekst zelf aanpaste: dan overschrijft "genereer voor iedereen" ze niet zonder te vragen */
+  edited?: boolean;
+  updatedAt: string;
 }
 
 export type SeatingMode = 'apart' | 'duo';
@@ -74,7 +86,7 @@ export interface AppData {
   version: 1;
   classes: SchoolClass[];
   gradebooks: Gradebook[];
-  settings?: { terms?: TermSettings };
+  settings?: { terms?: TermSettings; titularisClassId?: string };
   updatedAt: string;
 }
 

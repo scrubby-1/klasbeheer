@@ -23,6 +23,11 @@ Je kan je bestaande Excel-puntenboek importeren: elk tabblad wordt een klas met 
   - Proefwerken krijgen hun eigen percentage en tellen nooit mee voor het dagelijks werk (permanente evaluatie).
   - Bij een nieuwe evaluatie kies je het onderdeel.
   - Overal zie je beide resultaten apart. In de Excel-export krijgt elk onderdeel een eigen totaalkolom.
+- **Rapportcommentaar** (tabblad Rapport bij elke klas): met één klik een commentaar per leerling.
+  - De commentaar steunt op het dagelijks werk, de proefwerken, de evolutie tegenover het vorige trimester en afwezigheden.
+  - Er is een korte vakcommentaar per vak. In de klas waarvan je titularis bent, komt daar een uitgebreidere commentaar als klassenleraar bij.
+  - De tekst wordt in de browser opgesteld met vaste regels: er gaan geen gegevens naar een externe dienst en het is gratis.
+  - Je kan elke tekst aanpassen. Zelf aangepaste teksten worden niet overschreven.
 - **Leerlingfiche**: alle punten van één leerling per vak, plus een notitieveld.
 - **Klassen en leerlingen**: leerlingen toevoegen (een lijst plakken kan) en bewerken. Leerlingen die vertrekken kan je archiveren.
 - **Importeren uit Excel (.xlsx)**:
