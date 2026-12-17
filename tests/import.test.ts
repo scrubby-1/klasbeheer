@@ -161,3 +161,17 @@ console.log('\nAlle controles geslaagd.');
   assert.equal(generateComment({ student: st, term: 1, gradebooks: [g], source: 'g1' }), vak, 'zelfde invoer, zelfde tekst');
   console.log('Rapportcommentaar: geslaagd.');
 }
+
+// Commentaar over alle vakken samen vermeldt elk vak
+{
+  const { generateComment } = await import('../src/lib/comments.ts');
+  const st = { id: 's1', name: 'Peeters An', nr: 1 };
+  const mk = (id: string, subject: string, score: number) => ({
+    id, classId: 'c', subject, createdAt: '',
+    evaluations: [{ id: id + 'e', name: 'Toets', max: 20, date: '2026-10-01', createdAt: '' }],
+    scores: { [id + 'e']: { s1: score } },
+  });
+  const txt = generateComment({ student: st, term: 1, gradebooks: [mk('g1', 'Excel', 18), mk('g2', 'Bedrijfseconomie', 9)], source: 'vakken' });
+  assert.ok(txt.includes('Excel') && txt.includes('Bedrijfseconomie'), txt);
+  console.log('Commentaar alle vakken: geslaagd.');
+}

@@ -7,6 +7,11 @@ import { setReportComments, setTitularisClass } from '../lib/store.ts';
 import type { Gradebook, SchoolClass, Student, Term } from '../lib/types.ts';
 
 const TITULARIS = 'titularis';
+const ALL = 'vakken';
+
+function list2(items: string[]) {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} en ${items[items.length - 1]}`;
+}
 
 async function copy(text: string, msg: string) {
   try {
@@ -35,13 +40,14 @@ export function ReportPage({ id }: { id: string }) {
   const isTit = data.settings?.titularisClassId === id;
   const otherTit = data.classes.find((c) => c.id === data.settings?.titularisClassId && c.id !== id);
   const gbs = data.gradebooks.filter((g) => g.classId === id).sort((a, b) => a.subject.localeCompare(b.subject, 'nl'));
-  const [source, setSource] = useState<string>(isTit ? TITULARIS : gbs[0]?.id ?? '');
+  const defaultSource = () => (isTit ? TITULARIS : gbs.length > 1 ? ALL : gbs[0]?.id ?? '');
+  const [source, setSource] = useState<string>(defaultSource);
   const [variants, setVariants] = useState<Record<string, number>>({});
 
   useEffect(() => {
     // geldige bron houden als de klas of de titularis-keuze verandert
-    if (source === TITULARIS && !isTit) setSource(gbs[0]?.id ?? '');
-    else if (source !== TITULARIS && !gbs.some((g) => g.id === source)) setSource(isTit ? TITULARIS : gbs[0]?.id ?? '');
+    const valid = source === TITULARIS ? isTit : source === ALL ? gbs.length > 1 : gbs.some((g) => g.id === source);
+    if (!valid) setSource(defaultSource());
   }, [isTit, gbs.map((g) => g.id).join(), source]);
 
   if (!cls) {
@@ -60,7 +66,7 @@ export function ReportPage({ id }: { id: string }) {
   const stored = cls.reportComments?.[key] ?? {};
   const gen = (st: Student, variant = variants[st.id] ?? 0) => generateComment({ student: st, term, gradebooks: gbs, source, variant });
   const filled = students.filter((s) => stored[s.id]?.text).length;
-  const sourceLabel = source === TITULARIS ? 'klassenleraar' : gbs.find((g) => g.id === source)?.subject ?? '';
+  const sourceLabel = source === TITULARIS ? 'klassenleraar' : source === ALL ? 'alle vakken samen' : gbs.find((g) => g.id === source)?.subject ?? '';
 
   const generateAll = () => {
     const todo = students.filter((s) => !stored[s.id]?.edited);
@@ -105,6 +111,11 @@ export function ReportPage({ id }: { id: string }) {
                       Klassenleraar
                     </button>
                   )}
+                  {gbs.length > 1 && (
+                    <button role="radio" aria-checked={source === ALL} className={source === ALL ? 'on' : ''} onClick={() => setSource(ALL)}>
+                      Alle vakken samen
+                    </button>
+                  )}
                   {gbs.map((g) => (
                     <button key={g.id} role="radio" aria-checked={source === g.id} className={source === g.id ? 'on' : ''} onClick={() => setSource(g.id)}>
                       {g.subject}
@@ -115,7 +126,9 @@ export function ReportPage({ id }: { id: string }) {
               <p className="small muted" style={{ maxWidth: '80ch' }}>
                 {source === TITULARIS
                   ? `Uitgebreidere commentaar als klassenleraar, op basis van ${gbs.length === 1 ? 'het vak' : `de ${gbs.length} vakken`} van ${cls.name} in Klasbeheer: dagelijks werk, proefwerken, evolutie tegenover het vorige trimester en afwezigheden.`
-                  : `Korte vakcommentaar op basis van het dagelijks werk, de proefwerken, de evolutie tegenover het vorige trimester en afwezigheden.`}{' '}
+                  : source === ALL
+                    ? `Eén commentaar over ${list2(gbs.map((g) => g.subject))} samen, op basis van het dagelijks werk, de proefwerken, de evolutie tegenover het vorige trimester en afwezigheden.`
+                    : `Korte commentaar over alleen dit vak, op basis van het dagelijks werk, de proefwerken, de evolutie tegenover het vorige trimester en afwezigheden.`}{' '}
                 De tekst wordt in je browser opgesteld; er gaan geen gegevens naar een externe dienst. Lees en pas elke tekst na voor je hem gebruikt.
               </p>
               <div className="actions">
@@ -147,7 +160,7 @@ export function ReportPage({ id }: { id: string }) {
               cls={cls}
               st={st}
               term={term}
-              gbs={source === TITULARIS ? gbs : gbs.filter((g) => g.id === source)}
+              gbs={source === TITULARIS || source === ALL ? gbs : gbs.filter((g) => g.id === source)}
               stored={stored[st.id]?.text ?? ''}
               edited={!!stored[st.id]?.edited}
               onGenerate={() => {

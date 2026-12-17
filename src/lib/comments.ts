@@ -10,7 +10,7 @@ export interface CommentInput {
   term: Term;
   /** alle puntenboeken (vakken) van de klas */
   gradebooks: Gradebook[];
-  /** gradebook-id voor vakcommentaar, of 'titularis' voor de klassenleraar */
+  /** 'vakken' = al je vakken samen, een gradebook-id = één vak, 'titularis' = klassenleraar */
   source: string;
   /** andere formulering bij "opnieuw" */
   variant?: number;
@@ -128,6 +128,75 @@ function subjectComment(f: SubjectFacts, name: string, pick: ReturnType<typeof p
   return out.join(' ');
 }
 
+/* ---------------- al je vakken samen (vakleerkracht met meerdere vakken) ---------------- */
+
+const BAND_PHRASE: Record<Band, string> = {
+  top: 'behaal je uitstekende resultaten',
+  goed: 'behaal je goede resultaten',
+  ruim: 'haal je ruim voldoende',
+  net: 'haal je net voldoende',
+  onv: 'haal je een onvoldoende',
+  zwak: 'haal je een ruime onvoldoende',
+};
+const BAND_ORDER: Band[] = ['top', 'goed', 'ruim', 'net', 'onv', 'zwak'];
+
+function combinedComment(all: SubjectFacts[], name: string, pick: ReturnType<typeof picker>): string {
+  const withData = all.filter((f) => f.dw !== null || f.pw !== null);
+  if (withData.length <= 1) return withData.length ? subjectComment(withData[0], name, pick) : `${name}, er zijn dit trimester nog geen resultaten.`;
+  const out: string[] = [];
+
+  // 1. niveau per vak, vakken met hetzelfde niveau samen
+  const byBand = new Map<Band, string[]>();
+  for (const f of withData) {
+    const b = band((f.dw ?? f.pw)!);
+    byBand.set(b, [...(byBand.get(b) ?? []), f.subject]);
+  }
+  const parts = BAND_ORDER.filter((b) => byBand.has(b)).map((b) => `voor ${list(byBand.get(b)!)} ${BAND_PHRASE[b]}`);
+  const allTop = byBand.size === 1 && (byBand.has('top') || byBand.has('goed'));
+  out.push(
+    byBand.size === 1
+      ? `${allTop ? pick([`Knap werk, ${name}!`, `${name},`]) : `${name},`} ${allTop ? 'V' : 'v'}oor ${list(withData.map((f) => f.subject))} ${BAND_PHRASE[[...byBand.keys()][0]]}.`
+          .replace(`${name}, V`, `${name}, v`)
+      : `${name}, ${parts.join(', ')}.`,
+  );
+
+  // 2. proefwerken
+  const pw = withData.filter((f) => f.pw !== null);
+  const low = pw.filter((f) => f.pw! < 0.5);
+  const lower = pw.filter((f) => f.pw! >= 0.5 && f.dw !== null && f.pw! - f.dw <= -0.15);
+  const higher = pw.filter((f) => f.pw! >= 0.5 && f.dw !== null && f.pw! - f.dw >= 0.15);
+  const good = pw.filter((f) => !low.includes(f) && !lower.includes(f) && !higher.includes(f) && f.pw! >= 0.7);
+  if (low.length)
+    out.push(
+      `${low.length === 1 ? `Het proefwerk van ${low[0].subject} (${pct(low[0].pw!)}) was` : `De proefwerken van ${list(low.map((f) => `${f.subject} (${pct(f.pw!)})`))} waren`} onvoldoende: herhaal de leerstof grondig en begin tijdig met studeren.`,
+    );
+  if (lower.length) out.push(`Voor ${list(lower.map((f) => f.subject))} lag je proefwerk duidelijk lager dan je dagelijks werk; plan je studie beter.`);
+  if (higher.length) out.push(`Voor ${list(higher.map((f) => f.subject))} deed je het op het proefwerk zelfs beter dan in het dagelijks werk, goed zo!`);
+  if (good.length) {
+    const subj = list(good.map((f) => f.subject));
+    out.push(
+      low.length || lower.length
+        ? `Voor ${subj} toonde je op het proefwerk wel dat je de leerstof beheerst.`
+        : `Ook op ${good.length === 1 ? 'het proefwerk' : 'de proefwerken'} van ${subj} toonde je dat je de leerstof beheerst.`,
+    );
+  }
+
+  // 3. evolutie tegenover het vorige trimester
+  const up = withData.filter((f) => f.dw !== null && f.prevDw !== null && f.dw - f.prevDw >= 0.08).map((f) => f.subject);
+  const down = withData.filter((f) => f.dw !== null && f.prevDw !== null && f.prevDw - f.dw >= 0.08).map((f) => f.subject);
+  if (up.length) out.push(`Voor ${list(up)} ging je duidelijk vooruit tegenover het vorige trimester.`);
+  if (down.length) out.push(`Voor ${list(down)} ging je achteruit tegenover het vorige trimester; probeer de draad snel weer op te pikken.`);
+
+  // 4. aandachtspunten en advies
+  const watch = withData.filter((f) => (f.dw ?? f.pw)! >= 0.5 && f.weakest.length).map((f) => `'${f.weakest[0]}' (${f.subject})`);
+  if (watch.length) out.push(`Let nog op bij ${list(watch.slice(0, 2))}.`);
+  if (withData.some((f) => (f.dw ?? f.pw)! < 0.5))
+    out.push(pick([`Stel gerust vragen in de les en maak je oefeningen consequent.`, `Werk regelmatig en vraag hulp wanneer iets niet duidelijk is.`]));
+  const absent = withData.reduce((a, f) => a + f.absent, 0);
+  if (absent) out.push(`Je was afwezig bij ${absent === 1 ? 'één evaluatie' : `${absent} evaluaties`}; zorg dat je die leerstof zeker inhaalt.`);
+  return out.join(' ');
+}
+
 /* ---------------- commentaar klassenleraar (uitgebreider) ---------------- */
 
 function titularisComment(all: SubjectFacts[], name: string, term: Term, pick: ReturnType<typeof picker>): string {
@@ -198,10 +267,9 @@ function titularisComment(all: SubjectFacts[], name: string, term: Term, pick: R
 export function generateComment(input: CommentInput): string {
   const name = splitName(input.student.name).first;
   const pick = picker(`${input.student.id}|${input.term}|${input.source}|${input.variant ?? 0}`);
-  if (input.source === 'titularis') {
-    const all = [...input.gradebooks].sort((a, b) => a.subject.localeCompare(b.subject, 'nl')).map((g) => facts(g, input.student, input.term));
-    return titularisComment(all, name, input.term, pick);
-  }
+  const all = () => [...input.gradebooks].sort((a, b) => a.subject.localeCompare(b.subject, 'nl')).map((g) => facts(g, input.student, input.term));
+  if (input.source === 'titularis') return titularisComment(all(), name, input.term, pick);
+  if (input.source === 'vakken') return combinedComment(all(), name, pick);
   const gb = input.gradebooks.find((g) => g.id === input.source);
   if (!gb) return '';
   return subjectComment(facts(gb, input.student, input.term), name, pick);
