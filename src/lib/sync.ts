@@ -198,11 +198,11 @@ async function token(): Promise<string> {
   return session!.access_token;
 }
 
-async function rest(method: string, query: string, body?: unknown, prefer?: string) {
+async function rest(method: string, query: string, body?: unknown, prefer?: string, table = 'klasbeheer_data') {
   const cfg = getConfig()!;
   let res: Response;
   try {
-    res = await sbFetch(`/rest/v1/klasbeheer_data${query}`, {
+    res = await sbFetch(`/rest/v1/${table}${query}`, {
       method,
       headers: {
         apikey: cfg.anonKey,
@@ -223,7 +223,7 @@ async function rest(method: string, query: string, body?: unknown, prefer?: stri
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
     if (j?.code === '42P01' || /does not exist|schema cache/i.test(j?.message ?? ''))
-      throw new Error('De tabel klasbeheer_data bestaat nog niet. Voer supabase/schema.sql uit in Supabase.');
+      throw new Error(`De tabel ${table} bestaat nog niet. Voer supabase/schema.sql (opnieuw) uit in Supabase.`);
     if (j?.code === '42501' || /row-level security/i.test(j?.message ?? ''))
       throw new Error('Geen toegang: je e-mailadres staat niet op de toegangslijst (tabel klasbeheer_beheerders).');
     throw new Error(j?.message || `Serverfout ${res.status}`);
@@ -361,7 +361,10 @@ async function enterApp() {
   set({ phase: hasCache ? 'klaar' : 'laden', error: undefined, notice: undefined });
   resetIdle();
   await syncNow();
-  if (session) set({ phase: 'klaar' });
+  if (session) {
+    set({ phase: 'klaar' });
+    autoBackup();
+  }
 }
 
 /* ---------------- synchroniseren ---------------- */
@@ -410,6 +413,7 @@ export async function syncNow(): Promise<void> {
     }
     saveMeta();
     set({ status: 'ok', error: undefined, lastSync: meta.lastSynced ?? undefined });
+    autoBackup();
   } catch (e) {
     if (!(e instanceof AuthLost)) set({ status: 'fout', error: e instanceof Error ? e.message : String(e) });
   } finally {
@@ -419,6 +423,56 @@ export async function syncNow(): Promise<void> {
       setTimeout(() => syncNow(), 200);
     }
   }
+}
+
+/* ---------------- automatische back-ups (in je eigen database, laatste 30) ---------------- */
+
+const BACKUP_KEEP = 30;
+const BACKUP_DAY_KEY = 'klasbeheer:last-backup-day';
+
+export interface BackupInfo {
+  id: string;
+  created_at: string;
+}
+
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Eén keer per dag (na een geslaagde synchronisatie) een kopie bewaren. Fouten zijn niet erg: volgende keer opnieuw. */
+async function autoBackup() {
+  if (!session || state.phase !== 'klaar') return;
+  const key = `${BACKUP_DAY_KEY}:${session.user.id}`;
+  if (readJson<string>(store(session.remember), key) === today()) return;
+  const d = getData();
+  if (!d.classes.length && !d.gradebooks.length) return;
+  try {
+    await makeBackup();
+    writeJson(store(session.remember), key, today());
+  } catch {
+    /* bv. tabel nog niet aangemaakt: zichtbaar bij Gegevens */
+  }
+}
+
+export async function makeBackup(): Promise<void> {
+  if (!session) throw new Error('Niet aangemeld.');
+  await rest('POST', '', { user_id: session.user.id, data: getData() }, 'return=minimal', 'klasbeheer_backups');
+  // enkel de laatste BACKUP_KEEP bewaren
+  const old = (await rest('GET', `?select=id&user_id=eq.${session.user.id}&order=created_at.desc&offset=${BACKUP_KEEP}`, undefined, undefined, 'klasbeheer_backups')) as { id: string }[] | null;
+  if (old?.length) await rest('DELETE', `?id=in.(${old.map((o) => o.id).join(',')})`, undefined, undefined, 'klasbeheer_backups');
+}
+
+export async function listBackups(): Promise<BackupInfo[]> {
+  if (!session) return [];
+  return ((await rest('GET', `?select=id,created_at&user_id=eq.${session.user.id}&order=created_at.desc&limit=${BACKUP_KEEP}`, undefined, undefined, 'klasbeheer_backups')) ?? []) as BackupInfo[];
+}
+
+export async function loadBackup(id: string): Promise<AppData> {
+  const rows = (await rest('GET', `?select=data&id=eq.${encodeURIComponent(id)}`, undefined, undefined, 'klasbeheer_backups')) as { data: AppData }[];
+  const d = rows?.[0]?.data;
+  if (!isValidData(d)) throw new Error('Deze back-up kon niet gelezen worden.');
+  return d;
 }
 
 export function getConflictBackup(): { savedAt: string; data: AppData } | null {

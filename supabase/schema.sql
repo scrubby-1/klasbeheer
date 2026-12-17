@@ -81,3 +81,51 @@ create policy "eigen gegevens verwijderen" on public.klasbeheer_data
 --
 -- Controleren wie toegang heeft:   select * from public.klasbeheer_beheerders;
 -- Iemand de toegang ontnemen:      delete from public.klasbeheer_beheerders where email = '...';
+
+-- =====================================================================
+-- Aanvulling (december 2026): database wakker houden + automatische back-ups.
+-- Je mag dit hele bestand gerust opnieuw uitvoeren; bestaande gegevens blijven behouden.
+-- =====================================================================
+
+-- Ping: een lege controle zonder gegevens. Vercel roept dit één keer per dag op, zodat
+-- Supabase het (gratis) project niet pauzeert. Geeft enkel het getal 1 terug.
+create or replace function public.klasbeheer_ping()
+returns integer
+language sql
+stable
+set search_path = ''
+as $$ select 1 $$;
+
+revoke all on function public.klasbeheer_ping() from public;
+grant execute on function public.klasbeheer_ping() to anon, authenticated;
+
+-- Back-ups: de app bewaart elke dag een kopie van je gegevens (de laatste 30 blijven bewaard).
+-- Zelfde beveiliging als je gegevens: enkel jij, en enkel met een e-mailadres op de toegangslijst.
+
+create table if not exists public.klasbeheer_backups (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  data       jsonb not null
+);
+create index if not exists klasbeheer_backups_user_created on public.klasbeheer_backups (user_id, created_at desc);
+
+alter table public.klasbeheer_backups enable row level security;
+alter table public.klasbeheer_backups force row level security;
+revoke all on public.klasbeheer_backups from public, anon, authenticated;
+grant select, insert, delete on public.klasbeheer_backups to authenticated;
+
+drop policy if exists "eigen back-ups lezen" on public.klasbeheer_backups;
+create policy "eigen back-ups lezen" on public.klasbeheer_backups
+  for select to authenticated
+  using (auth.uid() = user_id and public.klasbeheer_heeft_toegang());
+
+drop policy if exists "eigen back-ups maken" on public.klasbeheer_backups;
+create policy "eigen back-ups maken" on public.klasbeheer_backups
+  for insert to authenticated
+  with check (auth.uid() = user_id and public.klasbeheer_heeft_toegang());
+
+drop policy if exists "eigen back-ups verwijderen" on public.klasbeheer_backups;
+create policy "eigen back-ups verwijderen" on public.klasbeheer_backups
+  for delete to authenticated
+  using (auth.uid() = user_id and public.klasbeheer_heeft_toegang());

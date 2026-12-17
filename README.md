@@ -36,7 +36,16 @@ Je kan je bestaande Excel-puntenboek importeren: elk tabblad wordt een klas met 
   - Voor je importeert, kan je per tabblad de klas, het vak, de namen van de evaluaties en de maxima nakijken en aanpassen.
   - Importeer je een tabblad opnieuw, dan wordt het puntenboek aangevuld (of desgewenst vervangen). Leerlingen worden op naam herkend.
 - **Exporteren naar Excel**: één tabblad per klas en vak, met een werkende percentageformule. Dat bestand kan je ook opnieuw importeren.
-- **Back-up**: volledige back-up als .json downloaden en terugzetten. Een back-up bevat leerlinggegevens: bewaar ze veilig.
+- **Aandachtspunten**: het overzicht toont per trimester welke leerlingen opvallen:
+  - 3 of meer evaluaties na elkaar onder 50% (per vak);
+  - dagelijks werk minstens 10 punten lager dan het vorige trimester;
+  - proefwerken minstens 15 punten lager dan het dagelijks werk;
+  - 3 of meer gemiste evaluaties (code);
+  - uit een ingeladen rapport: 3 of meer onvoldoendes, een totaal onder 50% of meerdere vakken nipt voldoende.
+- **Klassenraad** (tabblad per klas): per leerling je eigen DW/PW, het ingeladen rapport (tekorten gemarkeerd), de aandachtspunten, de rapportcommentaar en een notitieveld. Filter op leerlingen met aandachtspunten en druk af met één leerling per blad.
+- **Automatische back-ups**: elke dag dat je de app gebruikt, wordt een kopie van al je gegevens bewaard in je eigen database (de laatste 30). Terugzetten kan onder **Gegevens**.
+- **Back-up als bestand**: volledige back-up als .json downloaden en terugzetten. Een back-up bevat leerlinggegevens: bewaar ze veilig.
+- **Offline werken**: de app kan geïnstalleerd worden (in Chrome/Edge: het installeericoon in de adresbalk) en blijft werken zonder internet. Wijzigingen worden bewaard en doorgestuurd zodra er weer verbinding is.
 - **Account**: aanmelden, wachtwoord wijzigen of herstellen via e-mail, en afmelden.
 - **Ongedaan maken**: via de melding onderaan, of Ctrl+Z buiten een invulvak.
 
@@ -61,7 +70,11 @@ De app is enkel bruikbaar na aanmelden. De gegevens staan in een eigen Supabase-
 4. **Geen rechten voor niet-aangemelde bezoekers.** De publieke *anon key* in de website geeft zonder aanmelding geen toegang tot de tabellen.
 5. **Gedeelde computer.** Standaard bewaart de browser niets blijvends: bij het sluiten van de browser, bij afmelden of na 30 minuten zonder activiteit worden de sessie en de lokale kopie gewist.
    - Enkel met *Aangemeld blijven op dit toestel* (voor je eigen computer) blijft een kopie in de browser staan, tot je afmeldt.
-6. **Website.** Strikte beveiligingsheaders (Content-Security-Policy, geen inbedding in andere sites, geen indexering door zoekmachines) en enkel HTTPS.
+6. **Back-ups** staan in een aparte tabel met precies dezelfde afscherming (enkel jij, enkel met een adres op de toegangslijst).
+7. **Offline.** De app bewaart voor offline gebruik enkel haar eigen programmabestanden. Je gegevens gaan nooit in die cache.
+8. **Geen derde partijen.** Lettertypes en alle andere bestanden komen van je eigen site; bezoekers worden aan niemand anders doorgegeven. De Content-Security-Policy laat enkel je eigen site en je Supabase-project toe.
+9. **Database wakker houden.** Een dagelijkse taak in Vercel (`/api/keepalive`) roept een lege controlefunctie op (`klasbeheer_ping`, geeft enkel `1` terug), zodat Supabase het gratis project niet pauzeert. Daarbij worden geen gegevens gelezen.
+10. **Website.** Strikte beveiligingsheaders (Content-Security-Policy, geen inbedding in andere sites, geen indexering door zoekmachines) en enkel HTTPS.
 
 De code op GitHub bevat geen leerlinggegevens en geen geheimen. De anon key staat enkel in Vercel en is bovendien bedoeld om publiek te zijn.
 
@@ -95,9 +108,14 @@ Heb je nog geen Vercel-project, ga dan naar [vercel.com](https://vercel.com), me
    - `SUPABASE_URL`: de Project URL
    - `SUPABASE_ANON_KEY`: de anon public key
 2. Ga naar **Deployments**, klik op de drie puntjes bij de bovenste deployment en kies **Redeploy**.
-3. Optioneel, maar aangeraden: zet bij **Settings → Deployment Protection** *Vercel Authentication* aan voor *Preview Deployments*. Zo zijn testversies enkel voor jou zichtbaar.
+3. Optioneel: voeg ook `CRON_SECRET` toe (een lange willekeurige tekst). Dan kan enkel Vercel zelf de dagelijkse wakker-houden-taak starten.
+4. Optioneel, maar aangeraden: zet bij **Settings → Deployment Protection** *Vercel Authentication* aan voor *Preview Deployments*. Zo zijn testversies enkel voor jou zichtbaar.
 
 Open daarna de site en meld je aan. Had je eerder al gegevens geïmporteerd in de versie zonder aanmelding, dan worden die bij je eerste aanmelding in deze browser automatisch online bewaard en daarna uit de browser gewist.
+
+## Bijwerken van de database
+
+Kwam er een nieuwe versie met een aangepast `supabase/schema.sql`, voer dan de volledige inhoud opnieuw uit in **SQL Editor → New query → Run**. Dat is veilig: bestaande gegevens en je toegangslijst blijven behouden.
 
 ## Werken op meerdere toestellen
 

@@ -1,11 +1,11 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Confirm, Icon, download, toast, useData } from '../components/ui.tsx';
 import { exportWorkbook } from '../lib/exporter.ts';
 import { makeDemoData } from '../lib/demo.ts';
 import { emptyData, isValidData, replaceAll, setTermSettings, undo } from '../lib/store.ts';
 import { termSettings } from '../lib/terms.ts';
 import { fmtDate } from '../lib/calc.ts';
-import { getAuthState, getConflictBackup, setNewPassword, signOut, subscribeAuth, syncNow } from '../lib/sync.ts';
+import { getAuthState, getConflictBackup, listBackups, loadBackup, makeBackup, setNewPassword, signOut, subscribeAuth, syncNow, type BackupInfo } from '../lib/sync.ts';
 
 export function useAuth() {
   return useSyncExternalStore(subscribeAuth, getAuthState, getAuthState);
@@ -86,6 +86,7 @@ export function DataPage() {
       ) : (
         <>
           <AccountPanel />
+          <BackupPanel />
           {!data.classes.length && !data.gradebooks.length && (
             <section className="panel">
               <div className="panel-head"><h2>Demogegevens</h2></div>
@@ -258,6 +259,93 @@ function TermSettingsPanel() {
           {!valid && ' De paasvakantie moet na de kerstvakantie vallen.'}
         </p>
       </div>
+    </section>
+  );
+}
+
+function BackupPanel() {
+  const [items, setItems] = useState<BackupInfo[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [restore, setRestore] = useState<BackupInfo | null>(null);
+  const refresh = async () => {
+    try {
+      setItems(await listBackups());
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  useEffect(() => {
+    refresh();
+  }, []);
+  const fmt = (iso: string) => new Date(iso).toLocaleString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Automatische back-ups</h2>
+        <button
+          className="btn small"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await makeBackup();
+              toast('Back-up gemaakt');
+              await refresh();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Nu een back-up maken
+        </button>
+      </div>
+      <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <p className="muted small">
+          Elke dag dat je de app gebruikt, wordt automatisch een kopie van al je gegevens bewaard in je eigen beveiligde database
+          (de laatste 30). Enkel jij kan ze zien of terugzetten.
+        </p>
+        {error && <div className="note bad">{error}</div>}
+        {items === null && !error && <p className="small muted">Back-ups ophalen…</p>}
+        {items && items.length === 0 && <p className="small muted">Nog geen back-ups.</p>}
+        {items && items.length > 0 && (
+          <div className="table-wrap">
+            <table className="list">
+              <tbody>
+                {items.map((b, i) => (
+                  <tr key={b.id}>
+                    <td>{fmt(b.created_at)}{i === 0 && <span className="tag" style={{ marginLeft: 8 }}>recentste</span>}</td>
+                    <td className="r">
+                      <button className="btn small ghost" onClick={() => setRestore(b)}>Terugzetten</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {restore && (
+        <Confirm
+          title="Back-up terugzetten?"
+          text={`Al je huidige gegevens worden vervangen door de back-up van ${fmt(restore.created_at)}. Je kan dit daarna nog ongedaan maken.`}
+          confirmLabel="Terugzetten"
+          danger
+          onClose={() => setRestore(null)}
+          onConfirm={async () => {
+            try {
+              const d = await loadBackup(restore.id);
+              replaceAll({ ...d, updatedAt: new Date().toISOString() }, { local: true });
+              toast('Back-up teruggezet', { label: 'Ongedaan maken', run: undo });
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -14,6 +14,7 @@ if (existsSync('public')) cpSync('public', out, { recursive: true });
 const version = Date.now().toString(36);
 const html = readFileSync('index.html', 'utf8').replaceAll('__VERSION__', version);
 writeFileSync(`${out}/index.html`, html);
+if (existsSync(`${out}/sw.js`)) writeFileSync(`${out}/sw.js`, readFileSync(`${out}/sw.js`, 'utf8').replaceAll('__VERSION__', version));
 
 // Optionele Supabase-instellingen uit omgevingsvariabelen (Vercel > Settings > Environment Variables)
 const env = {
@@ -34,6 +35,8 @@ const options = {
   minify: !serve,
   sourcemap: serve,
   loader: { '.css': 'css' },
+  // lettertypes staan als gewone bestanden in public/fonts
+  external: ['/fonts/*'],
   define: {
     'process.env.NODE_ENV': serve ? '"development"' : '"production"',
     __SUPABASE_URL__: JSON.stringify(env.SUPABASE_URL),

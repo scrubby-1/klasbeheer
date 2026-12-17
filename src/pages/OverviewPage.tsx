@@ -3,13 +3,14 @@ import { Icon, Pct, Progress, Strip, useData, TermChip, useTerm } from '../compo
 import { EvaluationDialog } from '../components/EvaluationDialog.tsx';
 import { NewClassDialog } from './ClassPage.tsx';
 import { PARTS, PART_SHORT } from '../lib/types.ts';
+import { allSignals } from '../lib/signals.ts';
 import {
   activeStudents, evalStats, fmtDate, fmtPct, gradebookStats, sortClasses, evalsOf, partResult, evalsInTerm,
 } from '../lib/calc.ts';
 
 export function OverviewPage() {
   const data = useData();
-  useTerm();
+  const term = useTerm();
   const [newEval, setNewEval] = useState(false);
   const [newClass, setNewClass] = useState(false);
   const classes = sortClasses(data.classes);
@@ -182,10 +183,42 @@ export function OverviewPage() {
               ))
             )}
           </section>
+
+          <SignalsPanel data={data} term={term} />
         </div>
       </div>
 
       {newEval && <EvaluationDialog onClose={() => setNewEval(false)} onSaved={(gb, ev) => (location.hash = `#/puntenboek/${gb}/${ev}`)} />}
     </div>
+  );
+}
+
+function SignalsPanel({ data, term }: { data: Parameters<typeof allSignals>[0]; term: Parameters<typeof allSignals>[1] }) {
+  const list = allSignals(data, term);
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Aandachtspunten</h2>
+        <span className="small muted">{list.length} leerlingen</span>
+      </div>
+      {list.length === 0 ? (
+        <p className="panel-body muted">Geen aandachtspunten in dit trimester.</p>
+      ) : (
+        <>
+          {list.slice(0, 12).map((a) => (
+            <a className="attn-item" key={a.cls.id + a.student.id} href={`#/klas/${a.cls.id}/klassenraad`} title={a.signals.map((s) => s.text).join('\n')}>
+              <span>
+                {a.student.name} <span className="small muted">· {a.cls.name}</span>
+                <span className="small muted" style={{ display: 'block' }}>{a.signals[0].text}{a.signals.length > 1 ? ` (+${a.signals.length - 1})` : ''}</span>
+              </span>
+              <span className="small signal-tags">
+                <span className={`tag ${a.signals.some((s) => s.level === 'bad') ? 'bad' : 'warn'}`}>{a.signals.length}</span>
+              </span>
+            </a>
+          ))}
+          {list.length > 12 && <p className="panel-body small muted">En nog {list.length - 12} leerlingen: zie het tabblad Klassenraad van elke klas.</p>}
+        </>
+      )}
+    </section>
   );
 }

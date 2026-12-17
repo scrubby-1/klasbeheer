@@ -9,6 +9,7 @@ import { GradebookPage } from './pages/GradebookPage.tsx';
 import { StudentPage } from './pages/StudentPage.tsx';
 import { SeatingPage } from './pages/SeatingPage.tsx';
 import { ReportPage } from './pages/ReportPage.tsx';
+import { CouncilPage } from './pages/CouncilPage.tsx';
 import { ImportPage } from './pages/ImportPage.tsx';
 import { DataPage, useAuth } from './pages/DataPage.tsx';
 import { LoadingPage, LoginPage, NewPasswordPage, NotConfiguredPage } from './pages/LoginPage.tsx';
@@ -29,6 +30,7 @@ function Shell({ demo }: { demo: boolean }) {
   const route = useRoute();
   const data = useData();
   const sync = useAuth();
+  const online = useOnline();
   const term = useTerm();
   const [menu, setMenu] = useState(false);
   const [newClass, setNewClass] = useState(false);
@@ -58,7 +60,7 @@ function Shell({ demo }: { demo: boolean }) {
       content = <EvaluationsPage />;
       break;
     case 'klas':
-      content = b === 'plan' ? <SeatingPage key={a} id={a} /> : b === 'rapport' ? <ReportPage key={a} id={a} /> : <ClassPage id={a} />;
+      content = b === 'plan' ? <SeatingPage key={a} id={a} /> : b === 'rapport' ? <ReportPage key={a} id={a} /> : b === 'klassenraad' ? <CouncilPage key={a} id={a} /> : <ClassPage id={a} />;
       break;
     case 'puntenboek':
       content = <GradebookPage key={a} id={a} focusEval={b} />;
@@ -117,6 +119,7 @@ function Shell({ demo }: { demo: boolean }) {
                   <div className="sub">
                     <a href={`#/klas/${c.id}/plan`} className={isActive(`klas/${c.id}/plan`)}>Klasplan</a>
                     <a href={`#/klas/${c.id}/rapport`} className={isActive(`klas/${c.id}/rapport`)}>Rapport</a>
+                    <a href={`#/klas/${c.id}/klassenraad`} className={isActive(`klas/${c.id}/klassenraad`)}>Klassenraad</a>
                     {gbs.map((g) => (
                       <a key={g.id} href={`#/puntenboek/${g.id}`} className={page === 'puntenboek' && a === g.id ? 'active' : ''}>
                         {g.subject}
@@ -140,7 +143,7 @@ function Shell({ demo }: { demo: boolean }) {
         <div className="sidebar-foot">
           <a href="#/gegevens" style={{ color: 'inherit', textDecoration: 'none' }}>
             <span className={`sync-dot ${sync.status === 'ok' ? 'on' : sync.status === 'fout' ? 'err' : ''}`} />
-            {sync.status === 'fout' ? 'Opslaan mislukt' : sync.status === 'bezig' ? 'Opslaan…' : 'Online bewaard'}
+            {!online ? 'Offline' : sync.status === 'fout' ? 'Opslaan mislukt' : sync.status === 'bezig' ? 'Opslaan…' : 'Online bewaard'}
           </a>
           <span style={{ opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.email}</span>
           <button className="linkish" style={{ color: 'inherit' }} onClick={() => signOut()}>Afmelden</button>
@@ -148,6 +151,11 @@ function Shell({ demo }: { demo: boolean }) {
         )}
       </aside>
       <main className="main">
+        {!online && !demo && (
+          <div className="demo-banner offline-banner" role="status">
+            <span><strong>Offline</strong> — wijzigingen worden op dit toestel bewaard en later doorgestuurd zodra er weer internet is.</span>
+          </div>
+        )}
         {demo && (
           <div className="demo-banner" role="note">
             <span>
@@ -191,4 +199,19 @@ function TermSwitch({ term, compact = false }: { term: Term; compact?: boolean }
       </div>
     </div>
   );
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
 }

@@ -24,6 +24,8 @@ export interface SchoolClass {
   reportComments?: Record<string, Record<string, ReportComment>>;
   /** Ingeladen rapporten (bv. Smartschool-PDF) van de titularisklas: per trimester, per leerling-id. */
   reports?: Record<string, Record<string, ImportedReport>>;
+  /** Notities voor de klassenraad: per trimester, per leerling-id. */
+  councilNotes?: Record<string, Record<string, string>>;
 }
 
 export interface ReportSubject {

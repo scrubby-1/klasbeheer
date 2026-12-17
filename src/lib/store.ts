@@ -351,3 +351,20 @@ export function setImportedReports(classId: string, term: number, reports: Recor
     if (!Object.keys(c.reports).length) delete c.reports;
   });
 }
+
+/** Notitie voor de klassenraad bewaren (lege tekst = wissen). */
+export function setCouncilNote(classId: string, term: number, studentId: string, text: string) {
+  update(
+    (d) => {
+      const c = d.classes.find((x) => x.id === classId);
+      if (!c) return;
+      c.councilNotes ??= {};
+      const bucket = (c.councilNotes[String(term)] ??= {});
+      if (text.trim()) bucket[studentId] = text;
+      else delete bucket[studentId];
+      if (!Object.keys(bucket).length) delete c.councilNotes[String(term)];
+      if (!Object.keys(c.councilNotes).length) delete c.councilNotes;
+    },
+    { undoable: false },
+  );
+}

@@ -8,7 +8,7 @@ import {
 import { setSeating, undo } from '../lib/store.ts';
 import type { SchoolClass, SeatingMode, SeatingPlan, Student } from '../lib/types.ts';
 
-export function ClassTabs({ cls, active }: { cls: SchoolClass; active: 'klas' | 'plan' | 'rapport' }) {
+export function ClassTabs({ cls, active }: { cls: SchoolClass; active: 'klas' | 'plan' | 'rapport' | 'klassenraad' }) {
   return (
     <nav className="tabs" aria-label={`Onderdelen van ${cls.name}`}>
       <a href={`#/klas/${cls.id}`} className={active === 'klas' ? 'on' : ''} aria-current={active === 'klas' ? 'page' : undefined}>
@@ -19,6 +19,9 @@ export function ClassTabs({ cls, active }: { cls: SchoolClass; active: 'klas' | 
       </a>
       <a href={`#/klas/${cls.id}/rapport`} className={active === 'rapport' ? 'on' : ''} aria-current={active === 'rapport' ? 'page' : undefined}>
         Rapport
+      </a>
+      <a href={`#/klas/${cls.id}/klassenraad`} className={active === 'klassenraad' ? 'on' : ''} aria-current={active === 'klassenraad' ? 'page' : undefined}>
+        Klassenraad
       </a>
     </nav>
   );
