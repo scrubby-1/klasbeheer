@@ -1,4 +1,4 @@
-import type { AppData, Evaluation, Gradebook, ReportComment, SchoolClass, Score, SeatingPlan, Student, TermSettings } from './types.ts';
+import type { AppData, Evaluation, Gradebook, ImportedReport, ReportComment, SchoolClass, Score, SeatingPlan, Student, TermSettings } from './types.ts';
 import { normalizePlan } from './seating.ts';
 import { setTermSettingsProvider, termOf, termSettings } from './terms.ts';
 
@@ -337,5 +337,17 @@ export function setReportComments(classId: string, key: string, entries: { stude
       if (!e.text.trim()) delete bucket[e.studentId];
       else bucket[e.studentId] = { text: e.text, edited: e.edited || undefined, updatedAt: now() };
     }
+  });
+}
+
+/** Ingeladen rapporten bewaren voor een trimester (vervangt wat er voor die leerlingen stond); null = alles wissen. */
+export function setImportedReports(classId: string, term: number, reports: Record<string, ImportedReport> | null) {
+  update((d) => {
+    const c = d.classes.find((x) => x.id === classId);
+    if (!c) return;
+    c.reports ??= {};
+    if (reports === null) delete c.reports[String(term)];
+    else c.reports[String(term)] = { ...(c.reports[String(term)] ?? {}), ...reports };
+    if (!Object.keys(c.reports).length) delete c.reports;
   });
 }

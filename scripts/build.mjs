@@ -22,7 +22,10 @@ const env = {
 };
 
 const options = {
-  entryPoints: { app: 'src/main.tsx' },
+  // pdf.worker: nodig om rapport-PDF's te lezen (pdf.js), apart zodat het enkel geladen wordt wanneer nodig
+  entryPoints: { app: 'src/main.tsx', 'pdf.worker': 'pdfjs-dist/build/pdf.worker.min.mjs' },
+  splitting: true,
+  chunkNames: 'chunks/[name]-[hash]',
   bundle: true,
   outdir: `${out}/assets`,
   format: 'esm',

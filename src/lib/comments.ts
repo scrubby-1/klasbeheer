@@ -3,7 +3,8 @@
 // de leerkracht leest en past ze daarna aan.
 import { evalsOf, getScore, isNum, partResult } from './calc.ts';
 import { splitName } from './seating.ts';
-import type { Gradebook, Student, Term } from './types.ts';
+import type { Gradebook, ImportedReport, Student, Term } from './types.ts';
+import { periodValues, reportSemester } from './reportPdf.ts';
 
 export interface CommentInput {
   student: Student;
@@ -14,6 +15,8 @@ export interface CommentInput {
   source: string;
   /** andere formulering bij "opnieuw" */
   variant?: number;
+  /** ingeladen rapport (alle vakken, ook van collega's): gebruikt voor de commentaar van de klassenleraar */
+  report?: ImportedReport;
 }
 
 const TERM_WORD: Record<Term, string> = { 1: 'eerste', 2: 'tweede', 3: 'derde' };
@@ -264,11 +267,80 @@ function titularisComment(all: SubjectFacts[], name: string, term: Term, pick: R
   return out.join(' ');
 }
 
+/* ---------------- klassenleraar op basis van het volledige rapport ---------------- */
+
+const WISH: Record<Term, string[]> = {
+  1: ['Geniet van je vakantie en fijne feestdagen!', 'Fijne feestdagen en een deugddoende kerstvakantie!'],
+  2: ['Geniet van een fijne paasvakantie!', 'Fijne paasvakantie!'],
+  3: ['Een fijne zomervakantie gewenst!', 'Geniet van een welverdiende zomervakantie!'],
+};
+
+function reportComment(r: ImportedReport, name: string, term: Term, pick: ReturnType<typeof picker>): string {
+  const sem = reportSemester(r);
+  const subs = r.subjects.map((s) => ({ s, v: periodValues(s, sem) })).map((x) => ({ ...x, main: x.v.tot ?? x.v.dw ?? x.v.pw }));
+  const withRes = subs.filter((x) => x.main !== null) as (typeof subs[number] & { main: number })[];
+  if (!withRes.length) return `${name}, in je rapport staan voor dit trimester nog geen resultaten.`;
+  const missing = subs.length - withRes.length;
+  const tv = r.total ? periodValues(r.total, sem) : null;
+  const hours = (x: (typeof withRes)[number]) => x.s.hours ?? 1;
+  const overall = tv?.tot ?? withRes.reduce((a, x) => a + x.main * hours(x), 0) / withRes.reduce((a, x) => a + hours(x), 0);
+  const onv = withRes.filter((x) => x.main < 0.5).sort((a, b) => a.main - b.main);
+  const nipt = withRes.filter((x) => x.main >= 0.5 && x.main < 0.55);
+  const strong = withRes.filter((x) => x.main >= 0.75 && hours(x) >= 2).sort((a, b) => b.main - a.main).slice(0, 2);
+  const withPct = (xs: typeof withRes) => list(xs.map((x) => `${x.s.name} (${pct(x.main)})`));
+  const out: string[] = [];
+
+  // 1. algemeen beeld en tekorten
+  if (!onv.length) {
+    if (overall >= 0.75) out.push(pick([`Proficiat, ${name}! Je zet een heel mooi rapport neer, zonder één tekort.`, `Fantastisch gewerkt, ${name}! Je behaalt een sterk rapport zonder tekorten.`]));
+    else if (overall >= 0.65) out.push(pick([`${name}, je behaalt een mooi rapport zonder tekorten.`, `Goed gewerkt dit trimester, ${name}! Je hebt geen enkel tekort.`]));
+    else out.push(pick([`${name}, je behaalt een degelijk resultaat zonder tekorten.`, `${name}, je hebt dit trimester geen tekorten, al kan je algemeen resultaat (${pct(overall)}) nog beter.`]));
+  } else if (onv.length === 1) {
+    out.push(overall >= 0.6 ? `${name}, je behaalt een degelijk resultaat, maar je hebt één onvoldoende: ${withPct(onv)}.` : `${name}, je hebt dit trimester één onvoldoende: ${withPct(onv)}.`);
+  } else if (onv.length <= 3) {
+    out.push(`${name}, je hebt ${onv.length} onvoldoendes dit trimester: ${withPct(onv)}.`);
+  } else {
+    out.push(pick([`Het was een moeilijk trimester, ${name}. Je hebt ${onv.length} onvoldoendes: ${withPct(onv)}.`, `${name}, dit is geen goede start. Je hebt ${onv.length} onvoldoendes: ${withPct(onv)}.`]));
+  }
+
+  // 2. nipte vakken en sterke vakken
+  if (nipt.length) out.push(`Voor ${list(nipt.map((x) => x.s.name))} haal je net voldoende; bouw daar wat meer marge in.`);
+  if (strong.length) out.push(onv.length || nipt.length ? `Sterk zijn je resultaten voor ${withPct(strong)}.` : `Vooral voor ${withPct(strong)} behaal je mooie resultaten.`);
+
+  // 3. dagelijks werk tegenover proefwerken
+  if (tv?.dw != null && tv?.pw != null) {
+    const diff = tv.pw - tv.dw;
+    if (diff <= -0.08)
+      out.push(pick([
+        `Op de proefwerken (${pct(tv.pw)}) haal je duidelijk minder dan in je dagelijks werk (${pct(tv.dw)}). Begin tijdig met studeren en verdeel de leerstof over meerdere dagen.`,
+        `Je proefwerken (${pct(tv.pw)}) liggen een stuk lager dan je dagelijks werk (${pct(tv.dw)}); een betere studieplanning kan hier het verschil maken.`,
+      ]));
+    else if (diff >= 0.05) out.push(`Op de proefwerken (${pct(tv.pw)}) deed je het beter dan tijdens het trimester (${pct(tv.dw)}); toon die inzet ook in je dagelijks werk.`);
+  }
+
+  // 4. tegenover het klasgemiddelde
+  if (tv?.tot != null && tv?.kg != null) {
+    if (tv.tot - tv.kg >= 0.08) out.push(`Je algemeen totaal (${pct(tv.tot)}) ligt ruim boven het klasgemiddelde (${pct(tv.kg)}).`);
+    else if (tv.kg - tv.tot >= 0.06) out.push(`Je algemeen totaal (${pct(tv.tot)}) ligt onder het klasgemiddelde (${pct(tv.kg)}).`);
+  }
+  if (missing >= 3) out.push(`Voor ${missing} vakken is er nog geen resultaat.`);
+
+  // 5. advies en wens
+  if (onv.length >= 4 || overall < 0.55)
+    out.push(pick([`Je zal er volgend trimester echt voor moeten gaan: werk regelmatig, plan je studie en vraag tijdig hulp. Je kan daarvoor altijd bij mij terecht.`, `Probeer je te herpakken en de tekorten weg te werken; je kan altijd bij mij terecht als je hulp nodig hebt.`]));
+  else if (onv.length) out.push(pick([`Zorg ervoor dat je deze tekorten wegwerkt en meer marge inbouwt.`, `Probeer deze tekorten volgend trimester weg te werken.`]));
+  else if (nipt.length >= 2) out.push(`Blijf regelmatig werken voor alle vakken.`);
+  else out.push(pick([`Doe zo verder!`, `Blijf je zo inzetten voor alle vakken!`]));
+  out.push(pick(WISH[term]));
+  return out.join(' ');
+}
+
 export function generateComment(input: CommentInput): string {
   const name = splitName(input.student.name).first;
   const pick = picker(`${input.student.id}|${input.term}|${input.source}|${input.variant ?? 0}`);
   const all = () => [...input.gradebooks].sort((a, b) => a.subject.localeCompare(b.subject, 'nl')).map((g) => facts(g, input.student, input.term));
-  if (input.source === 'titularis') return titularisComment(all(), name, input.term, pick);
+  if (input.source === 'titularis')
+    return input.report ? reportComment(input.report, name, input.term, pick) : titularisComment(all(), name, input.term, pick);
   if (input.source === 'vakken') return combinedComment(all(), name, pick);
   const gb = input.gradebooks.find((g) => g.id === input.source);
   if (!gb) return '';

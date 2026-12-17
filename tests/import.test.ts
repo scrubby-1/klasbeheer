@@ -175,3 +175,39 @@ console.log('\nAlle controles geslaagd.');
   assert.ok(txt.includes('Excel') && txt.includes('Bedrijfseconomie'), txt);
   console.log('Commentaar alle vakken: geslaagd.');
 }
+
+// Rapport-PDF: kolommen op positie, naam over twee regels, lege vakjes; commentaar klassenleraar uit het rapport
+{
+  const { parseReportPage, lastFirst, nameKey } = await import('../src/lib/reportPdf.ts');
+  const { generateComment } = await import('../src/lib/comments.ts');
+  const t = (str: string, x: number, y: number, w = 11) => ({ str, x, y, w, h: 9 });
+  const head = [
+    t('4X', 40, 763, 20), t('2026 - 2027', 105, 735, 69), t('Test Leerling', 40, 792, 80), t('Syntheserapport 1', 204, 763, 103), t('Schooljaar:', 40, 735, 63),
+    t('Vakken', 37, 673, 37), t('uren', 208, 673, 23), t('DW 1', 246, 673, 27), t('PW 1', 283, 673, 26), t('TOT', 323, 673, 20), t('KG', 363, 673, 14),
+    t('DW 2', 394, 673, 27), t('PW 2', 431, 673, 26), t('PW 3', 468, 673, 26), t('TOT', 508, 673, 20), t('KG', 548, 673, 14),
+  ];
+  const row = (name: string, y: number, h: string, vals: [number, string][]) => [t(name, 37, y, 80), t(h, 217, y, 6), ...vals.map(([x, v]) => t(v, x, y))];
+  const items = [
+    ...head,
+    ...row('wiskunde', 650, '3', [[254, '45'], [290, '40'], [327, '42'], [364, '60']]),
+    ...row('Nederlands', 624, '4', [[290, '56'], [327, '56'], [364, '55']]),
+    ...row('lichamelijke opvoeding', 598, '2', [[254, '85'], [327, '85'], [364, '77']]),
+    t('bedrijfseconomie', 37, 570, 77),
+    t('boekhouding en financieel', 45, 549, 118), t('beheer', 45, 538, 31), t('5', 217, 543, 6), t('80', 254, 543), t('70', 290, 543), t('74', 327, 543), t('71', 364, 543),
+    t('algemeen totaal', 37, 500, 73), t('70', 254, 500), t('55', 290, 500), t('62', 327, 500), t('65', 364, 500),
+  ];
+  const r = parseReportPage(items)!;
+  assert.equal(r.studentName, 'Test Leerling');
+  assert.equal(r.className, '4X');
+  assert.deepEqual(r.subjects.map((s) => s.name), ['wiskunde', 'Nederlands', 'lichamelijke opvoeding', 'boekhouding en financieel beheer']);
+  assert.deepEqual(r.subjects[1].values, { PW1: 56, TOT1: 56, KG1: 55 }, 'leeg DW-vakje: cijfer in de juiste kolom');
+  assert.equal(r.subjects[3].hours, 5);
+  assert.deepEqual(r.total!.values, { DW1: 70, PW1: 55, TOT1: 62, KG1: 65 });
+  assert.equal(parseReportPage([t('Feedback vakleerkrachten', 37, 700, 100)]), null);
+  assert.equal(nameKey('Test Lééner'), nameKey('Leener Test'));
+  assert.equal(lastFirst('Mats Van Gompel'), 'Van Gompel Mats');
+  const txt = generateComment({ student: { id: 's', name: 'Leerling Test' }, term: 1, gradebooks: [], source: 'titularis', report: r });
+  assert.ok(/één onvoldoende: wiskunde \(42%\)/.test(txt), txt);
+  assert.ok(/proefwerken \(55%\)/.test(txt), txt);
+  console.log('Rapport-PDF: geslaagd.');
+}

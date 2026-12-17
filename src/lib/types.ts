@@ -22,6 +22,23 @@ export interface SchoolClass {
    * (commentaar van de klassenleraar); daarbinnen per leerling-id de tekst.
    */
   reportComments?: Record<string, Record<string, ReportComment>>;
+  /** Ingeladen rapporten (bv. Smartschool-PDF) van de titularisklas: per trimester, per leerling-id. */
+  reports?: Record<string, Record<string, ImportedReport>>;
+}
+
+export interface ReportSubject {
+  name: string;
+  hours?: number;
+  /** cijfers in procent per kolom van het rapport: DW1, PW1, TOT1, KG1, DW2, PW2, PW3, TOT2, KG2 */
+  values: Record<string, number>;
+}
+
+export interface ImportedReport {
+  reportNo?: number;
+  subjects: ReportSubject[];
+  total?: ReportSubject;
+  source?: string;
+  importedAt?: string;
 }
 
 export interface ReportComment {
